@@ -281,12 +281,23 @@ export function App() {
         st.riwayahReciterKey !== rec.id ||
         !a.getAttribute('src');
 
-      const { timings, isScaledReference } = await fetchSurahTimings(rec.timingReadId, y.s);
+      const { timings, isScaledReference } = await fetchSurahTimings(
+        rec.timingReadId,
+        y.s,
+        sObj.count,
+        settingsRef.current.riwayah
+      );
       if (tk !== st.tk) return;
       st.timings = timings;
       st.timingsScaled = isScaledReference;
 
       const seekToAyah = () => {
+        if (y.a === 1 && !singleAyahOnly) {
+          // Allow Surah opening (Isti'adha / Basmalah) from 0s while highlighting Ayah 1
+          a.currentTime = 0;
+          st.stopAtMs = 0;
+          return;
+        }
         if (!timings.length) {
           const frac = (y.a - 1) / Math.max(1, sObj.count);
           if (Number.isFinite(a.duration) && a.duration > 0) {
@@ -351,15 +362,22 @@ export function App() {
       a.src = url;
       a.defaultPlaybackRate = settingsRef.current.rate;
       a.playbackRate = settingsRef.current.rate;
+      const needSeekAfterLoad = y.a > 1 || singleAyahOnly;
       const onLoaded = () => {
         a.removeEventListener('loadedmetadata', onLoaded);
+        if (tk !== st.tk) return;
         seekToAyah();
         a.play().catch((err) => {
           if (err?.name === 'NotAllowedError') setIsPlaying(false);
         });
       };
-      a.addEventListener('loadedmetadata', onLoaded);
-      a.play().catch(() => {});
+      if (needSeekAfterLoad) {
+        a.addEventListener('loadedmetadata', onLoaded);
+      } else {
+        a.play().catch((err) => {
+          if (err?.name === 'NotAllowedError') setIsPlaying(false);
+        });
+      }
 
       if ('mediaSession' in navigator) {
         navigator.mediaSession.metadata = new MediaMetadata({
@@ -374,7 +392,10 @@ export function App() {
 
   const playN = useCallback(
     async (n: number) => {
-      if (settingsRef.current.riwayah !== 'hafs') {
+      if (
+        settingsRef.current.riwayah !== 'hafs' ||
+        settingsRef.current.riwayahReciterId === 'hafs.akhdar'
+      ) {
         const st = playerStateRef.current;
         await playRiwayahAyah(n, st.start === st.end && st.start === n);
         return;
@@ -536,7 +557,7 @@ export function App() {
       st.ready = false;
       setIsPlaying(false);
     };
-    const onTimeUpdate = () => {
+    const syncTracing = () => {
       const st = playerStateRef.current;
       const q = quranRef.current;
       if (!st.riwayahSurah || !q || a.paused) return;
@@ -555,13 +576,19 @@ export function App() {
           st.timingsScaled && Number.isFinite(a.duration) && a.duration > 0
             ? (a.duration * 1000) / refMax
             : 1;
-        const found = st.timings.find((t) => ms >= t.start_time * scale && ms <= t.end_time * scale);
-        if (found) activeAyahInSurah = found.ayah;
-        else {
-          for (let k = st.timings.length - 1; k >= 0; k--) {
-            if (ms >= st.timings[k].start_time * scale) {
-              activeAyahInSurah = st.timings[k].ayah;
-              break;
+        if (ms < st.timings[0].start_time * scale) {
+          activeAyahInSurah = st.timings[0].ayah;
+        } else {
+          const found = st.timings.find(
+            (t) => ms >= t.start_time * scale && ms < t.end_time * scale
+          );
+          if (found) activeAyahInSurah = found.ayah;
+          else {
+            for (let k = st.timings.length - 1; k >= 0; k--) {
+              if (ms >= st.timings[k].start_time * scale) {
+                activeAyahInSurah = st.timings[k].ayah;
+                break;
+              }
             }
           }
         }
@@ -609,16 +636,24 @@ export function App() {
     a.addEventListener('pause', onPause);
     a.addEventListener('playing', onPlaying);
     a.addEventListener('ended', onEnded);
-    a.addEventListener('timeupdate', onTimeUpdate);
+    a.addEventListener('timeupdate', syncTracing);
+    a.addEventListener('seeked', syncTracing);
     a.addEventListener('error', onError);
+    const traceTicker = window.setInterval(() => {
+      if (!a.paused && playerStateRef.current.riwayahSurah > 0) {
+        syncTracing();
+      }
+    }, 100);
 
     return () => {
+      window.clearInterval(traceTicker);
       a.pause();
       a.removeEventListener('play', onPlay);
       a.removeEventListener('pause', onPause);
       a.removeEventListener('playing', onPlaying);
       a.removeEventListener('ended', onEnded);
-      a.removeEventListener('timeupdate', onTimeUpdate);
+      a.removeEventListener('timeupdate', syncTracing);
+      a.removeEventListener('seeked', syncTracing);
       a.removeEventListener('error', onError);
     };
   }, [markRead, playN, playRiwayahAyah, showToast]);
@@ -742,6 +777,7 @@ export function App() {
   // Settings updater
   const handleUpdateSettings = useCallback(
     async (patch: Partial<AppSettings>, reloadTr?: TranslationCode) => {
+      settingsRef.current = { ...settingsRef.current, ...patch };
       setSettings((prev) => {
         const next = { ...prev, ...patch };
         LS.set('nq.s', next);
@@ -752,7 +788,7 @@ export function App() {
         return next;
       });
 
-      if (patch.reciter && playerStateRef.current.cur && isPlaying) {
+      if ((patch.reciter || patch.riwayahReciterId) && playerStateRef.current.cur && isPlaying) {
         setTimeout(() => playN(playerStateRef.current.cur), 50);
       }
 
@@ -984,6 +1020,8 @@ export function App() {
     async (riwayahId: RiwayahId, reciterId: string, keepOpen = false) => {
       const rw = riwayahOf(riwayahId);
       const rec = riwayahReciterOf(riwayahId, reciterId);
+      const wasPlaying = isPlaying && playerStateRef.current.cur > 0;
+      const resumeAyah = playerStateRef.current.cur;
       stopPlay();
       settingsRef.current = {
         ...settingsRef.current,
@@ -996,6 +1034,9 @@ export function App() {
           ? `تم التبديل إلى رواية ${rw.ar} (${rec.ar})`
           : `Switched to ${rw.en} (${rec.en})`
       );
+      if (wasPlaying && resumeAyah > 0 && keepOpen) {
+        setTimeout(() => playN(resumeAyah), 60);
+      }
       if (riwayahId === 'hafs') {
         setRiwayahTexts(null);
       } else {
@@ -1004,7 +1045,7 @@ export function App() {
       }
       if (!keepOpen) setRiwayatOpen(false);
     },
-    [handleUpdateSettings, showToast, stopPlay]
+    [handleUpdateSettings, isPlaying, playN, showToast, stopPlay]
   );
 
   const surahDownloadedCount = useCallback((rid: string, surahNumber: number) => {
@@ -1224,9 +1265,11 @@ export function App() {
             bookmarks={bookmarks}
             translation={translation}
             downloadedCounts={downloadedCounts}
+            riwayahDownloadedCounts={riwDownloadedCounts}
             riwayahSurahSaved={riwayahSurahSaved}
             surahDownloadedCount={surahDownloadedCount}
             onClose={() => setReaderOpen(false)}
+            onSelectRiwayah={selectRiwayah}
             onPageChange={(pg) => {
               setHighlightAyah(null);
               setReaderPage(pg);

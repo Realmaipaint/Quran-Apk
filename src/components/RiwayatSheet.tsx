@@ -139,7 +139,7 @@ export const RiwayatSheet: React.FC<RiwayatSheetProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[var(--tint)] flex flex-col overflow-hidden"
+      className="fixed inset-0 z-[80] bg-[var(--tint)] flex flex-col overflow-hidden"
       dir={isAr ? 'rtl' : 'ltr'}
     >
       {/* Signature Mint-Green Gradient Header Matching Asalin Qur'an */}

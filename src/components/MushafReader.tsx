@@ -19,7 +19,7 @@ import {
   Languages,
   Sparkles,
 } from 'lucide-react';
-import type { AppSettings, Ayah, Lang, Surah, ThemeMode, TranslationCode } from '../lib/types';
+import type { AppSettings, Ayah, Lang, RiwayahId, Surah, ThemeMode, TranslationCode } from '../lib/types';
 import { tt } from '../lib/i18n';
 import {
   RECITERS,
@@ -27,7 +27,7 @@ import {
   recOf,
   toAr,
 } from '../lib/quranLib';
-import { riwayahOf, riwayahReciterOf } from '../lib/riwayat';
+import { RIWAYAT, riwayahOf, riwayahReciterOf } from '../lib/riwayat';
 import { TajweedLegendBar, TajweedText } from '../lib/tajweed';
 import { SurahCalligraphy } from './SurahCalligraphy';
 import { ActionSheet } from './ActionSheet';
@@ -48,12 +48,14 @@ interface MushafReaderProps {
   bookmarks: number[];
   translation: string[] | null;
   downloadedCounts: Record<string, number>;
+  riwayahDownloadedCounts?: Record<string, number>;
   riwayahSurahSaved: (reciterId: string, surahNumber: number) => boolean;
   surahDownloadedCount: (reciterId: string, surahNumber: number) => number;
   onClose: () => void;
   onPageChange: (newPage: number, dirAnim: 'pg-l' | 'pg-r' | 'pg-f') => void;
   onToggleHifz: () => void;
   onOpenRiwayat: () => void;
+  onSelectRiwayah: (riwayahId: RiwayahId, reciterId: string, keepOpen?: boolean) => void;
   onOpenVoiceCorrector: (ayahNum: number) => void;
   onUpdateSettings: (patch: Partial<AppSettings>, reloadTranslation?: TranslationCode) => void;
   onPlayFrom: (ayahNum: number, endAyahNum?: number) => void;
@@ -82,12 +84,14 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
   bookmarks,
   translation,
   downloadedCounts,
+  riwayahDownloadedCounts = {},
   riwayahSurahSaved,
   surahDownloadedCount,
   onClose,
   onPageChange,
   onToggleHifz,
   onOpenRiwayat,
+  onSelectRiwayah,
   onOpenVoiceCorrector,
   onUpdateSettings,
   onPlayFrom,
@@ -531,11 +535,11 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
           </button>
 
           <button
-            onClick={() => (isHafs ? setSheet('reciter') : onOpenRiwayat())}
-            className="flex-1 min-w-0 px-2 text-start"
+            onClick={() => setSheet('reciter')}
+            className="flex-1 min-w-0 px-2 py-1 rounded-xl text-start hover:bg-[var(--mint)]/70 transition-colors cursor-pointer"
           >
             <div className="text-xs font-semibold text-[var(--ink)] truncate">
-              {isHafs
+              {isHafs && settings.riwayahReciterId !== 'hafs.akhdar'
                 ? isAr
                   ? currentReciter.ar
                   : currentReciter.en
@@ -773,48 +777,180 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
         </div>
       </ActionSheet>
 
-      {/* Reciter Sheet */}
+      {/* Unified Riwayah & Reciter Switcher Sheet */}
       <ActionSheet
         open={sheet === 'reciter'}
         onClose={() => setSheet('none')}
-        title={tt(lang, 'choose_reciter')}
+        title={isAr ? 'الرواية والقارئ' : 'Riwayah & Reciter'}
       >
-        <div className="divide-y divide-[var(--line)]">
-          {RECITERS.map((r) => {
-            const cnt = downloadedCounts[r.id] || 0;
-            const on = r.id === settings.reciter;
-            return (
-              <button
-                key={r.id}
-                onClick={() => {
-                  onUpdateSettings({ reciter: r.id });
-                  setSheet('none');
-                }}
-                className="w-full min-h-[54px] py-2 flex items-center gap-3 text-start"
-              >
-                <span
-                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                    on ? 'border-[var(--green)]' : 'border-[var(--line)]'
-                  }`}
-                >
-                  {on && <span className="w-2.5 h-2.5 rounded-full bg-[var(--green)]" />}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-[var(--ink)] truncate">
-                    {isAr ? r.ar : r.en}
-                  </div>
-                  <div className="text-xs text-[var(--mute)] truncate">
-                    {isAr ? r.en : r.ar}
-                  </div>
-                </div>
-                {cnt > 0 && (
-                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--mint)] text-[var(--green2)]">
-                    {cnt >= 6236 ? tt(lang, 'downloaded') : `${Math.round((100 * cnt) / 6236)}%`}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        <div className="space-y-4">
+          {/* 12 Riwayat Quick Switcher Pills */}
+          <div>
+            <div className="text-xs font-bold text-[var(--green2)] mb-2">
+              {isAr ? 'اختر الرواية (١٢ رواية متواترة):' : 'Select Riwayah (12 Canonical):'}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+              {RIWAYAT.map((rw) => {
+                const activeRw = rw.id === settings.riwayah;
+                return (
+                  <button
+                    key={rw.id}
+                    onClick={() => {
+                      onSelectRiwayah(rw.id, rw.defaultReciter.id, true);
+                    }}
+                    className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11.5px] font-bold text-start transition-colors border ${
+                      activeRw
+                        ? 'bg-[var(--green)] text-[var(--on-green)] border-transparent'
+                        : 'bg-[var(--card)] text-[var(--ink)] border-[var(--line)] hover:bg-[var(--mint)]'
+                    }`}
+                  >
+                    <div className="truncate">{isAr ? rw.ar : rw.en}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Reciters for the Active Riwayah */}
+          <div>
+            <div className="text-xs font-bold text-[var(--green2)] mb-1.5">
+              {isAr ? `قرّاء رواية ${activeRiwayah.ar}:` : `Reciters (${activeRiwayah.en}):`}
+            </div>
+            <div className="divide-y divide-[var(--line)]">
+              {isHafs ? (
+                <>
+                  {RECITERS.map((r) => {
+                    const cnt = downloadedCounts[r.id] || 0;
+                    const on =
+                      r.id === settings.reciter && settings.riwayahReciterId !== 'hafs.akhdar';
+                    return (
+                      <button
+                        key={r.id}
+                        onClick={() => {
+                          onUpdateSettings({
+                            reciter: r.id,
+                            riwayahReciterId: 'hafs.alafasy',
+                          });
+                          setSheet('none');
+                        }}
+                        className="w-full min-h-[52px] py-2 flex items-center gap-3 text-start"
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            on ? 'border-[var(--green)]' : 'border-[var(--line)]'
+                          }`}
+                        >
+                          {on && <span className="w-2.5 h-2.5 rounded-full bg-[var(--green)]" />}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-semibold text-[var(--ink)] truncate">
+                            {isAr ? r.ar : r.en}
+                          </div>
+                          <div className="text-xs text-[var(--mute)] truncate">
+                            {isAr ? r.en : r.ar}
+                          </div>
+                        </div>
+                        {cnt > 0 && (
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--mint)] text-[var(--green2)]">
+                            {cnt >= 6236 ? tt(lang, 'downloaded') : `${Math.round((100 * cnt) / 6236)}%`}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                  {/* Also include Ibrahim Al-Akhdar from Hafs Riwayah reciters */}
+                  {activeRiwayah.reciters
+                    .filter((rc) => rc.id === 'hafs.akhdar')
+                    .map((rc) => {
+                      const on = settings.riwayahReciterId === rc.id;
+                      const dlS = riwayahDownloadedCounts[rc.id] || 0;
+                      return (
+                        <button
+                          key={rc.id}
+                          onClick={() => {
+                            onUpdateSettings({ riwayahReciterId: rc.id });
+                            setSheet('none');
+                          }}
+                          className="w-full min-h-[52px] py-2 flex items-center gap-3 text-start"
+                        >
+                          <span
+                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                              on ? 'border-[var(--green)]' : 'border-[var(--line)]'
+                            }`}
+                          >
+                            {on && <span className="w-2.5 h-2.5 rounded-full bg-[var(--green)]" />}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-semibold text-[var(--ink)] truncate">
+                              {isAr ? rc.ar : rc.en}
+                            </div>
+                            <div className="text-xs text-[var(--mute)] truncate">
+                              {isAr ? rc.en : rc.ar}
+                            </div>
+                          </div>
+                          {dlS > 0 && (
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--mint)] text-[var(--green2)]">
+                              {dlS}/114
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                </>
+              ) : (
+                activeRiwayah.reciters.map((rc) => {
+                  const on = rc.id === settings.riwayahReciterId;
+                  const dlS = riwayahDownloadedCounts[rc.id] || 0;
+                  return (
+                    <button
+                      key={rc.id}
+                      onClick={() => {
+                        onUpdateSettings({ riwayahReciterId: rc.id });
+                        setSheet('none');
+                      }}
+                      className="w-full min-h-[52px] py-2 flex items-center gap-3 text-start"
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                          on ? 'border-[var(--green)]' : 'border-[var(--line)]'
+                        }`}
+                      >
+                        {on && <span className="w-2.5 h-2.5 rounded-full bg-[var(--green)]" />}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-[var(--ink)] truncate">
+                          {isAr ? rc.ar : rc.en}
+                        </div>
+                        <div className="text-xs text-[var(--mute)] truncate">
+                          {isAr ? activeRiwayah.ar : activeRiwayah.en}
+                        </div>
+                      </div>
+                      {dlS > 0 && (
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--mint)] text-[var(--green2)]">
+                          {dlS}/114
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <button
+            onClick={() => {
+              setSheet('none');
+              onOpenRiwayat();
+            }}
+            className="w-full min-h-[42px] rounded-full bg-[var(--mint)] text-[var(--green2)] border border-[var(--green)]/30 text-xs font-bold flex items-center justify-center gap-1.5"
+          >
+            <Languages className="w-4 h-4" />
+            <span>
+              {isAr
+                ? 'فتح مكتبة الروايات الاثنتي عشرة والسور (١١٤)'
+                : 'Open Full 12 Riwayat & 114 Surahs Hub'}
+            </span>
+          </button>
         </div>
       </ActionSheet>
 

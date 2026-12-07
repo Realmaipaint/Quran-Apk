@@ -402,41 +402,134 @@ export async function fetchRiwayahTexts(riwayahId: RiwayahId): Promise<string[] 
   }
 }
 
-/**
- * Fetches & caches ayah-by-ayah millisecond timestamps for live tracing on any surah.
- * Falls back cleanly to reference timing (read=1) scaled to surah duration if a reciter lacks native timing.
- */
-export async function fetchSurahTimings(
-  readId: number | undefined,
-  surahNumber: number
-): Promise<{ timings: AyahTiming[]; isScaledReference: boolean }> {
-  const effectiveReadId = readId || 1; // reference Husary/Akhdar timing for proportional scaling
-  const cacheKey = `tim:${effectiveReadId}:${surahNumber}`;
-  const cached = await DB.get<AyahTiming[]>('kv', cacheKey);
-  if (cached && cached.length > 0) {
-    return { timings: cached, isScaledReference: !readId };
-  }
-  if (!navigator.onLine) return { timings: [], isScaledReference: !readId };
+const NON_KUFI_SURAH1_RIWAYAT = new Set<RiwayahId>([
+  'warsh',
+  'qaloon',
+  'susi',
+  'duri_amr',
+  'bazzi',
+  'qunbul',
+]);
 
+// Surahs starting with Huruf Muqatta'at where non-Kufi counts merge Hafs Ayah 1 + Ayah 2 into Ayah 1
+const MERGED_MUQATTAAT_SURAHS = new Set([2, 20, 31, 36, 40, 41, 43, 44, 45, 46]);
+
+async function fetchRawTimings(readId: number, surahNumber: number): Promise<AyahTiming[]> {
+  const rawKey = `rawtim:${readId}:${surahNumber}`;
+  const cached = await DB.get<AyahTiming[]>('kv', rawKey);
+  if (cached && cached.length > 0) return cached;
+  if (!navigator.onLine) return [];
   try {
     const data = await fetchJSON<Array<{ ayah: number; start_time: number; end_time: number }>>(
-      `https://www.mp3quran.net/api/v3/ayat_timing?surah=${surahNumber}&read=${effectiveReadId}`
+      `https://www.mp3quran.net/api/v3/ayat_timing?surah=${surahNumber}&read=${readId}`
     );
     if (Array.isArray(data) && data.length > 0) {
       const clean = data
-        .filter((x) => x.ayah > 0)
+        .filter((x) => Number(x.ayah) > 0)
         .map((x) => ({
           ayah: Number(x.ayah),
           start_time: Number(x.start_time) || 0,
           end_time: Number(x.end_time) || 0,
-        }));
+        }))
+        .sort((a, b) => a.ayah - b.ayah);
       if (clean.length > 0) {
-        await DB.set('kv', cacheKey, clean);
-        return { timings: clean, isScaledReference: !readId };
+        await DB.set('kv', rawKey, clean);
+        return clean;
       }
     }
   } catch {
-    // ignore network error
+    // ignore network failure
   }
-  return { timings: [], isScaledReference: !readId };
+  return [];
+}
+
+/**
+ * Fetches & caches ayah-by-ayah millisecond timestamps aligned 1-to-1 to Hafs 1..N ayah indices
+ * for accurate real-time tracing on any surah across all 12 Riwayat.
+ */
+export async function fetchSurahTimings(
+  readId: number | undefined,
+  surahNumber: number,
+  expectedHafsCount = 0,
+  riwayahId: RiwayahId = 'hafs'
+): Promise<{ timings: AyahTiming[]; isScaledReference: boolean }> {
+  const effectiveReadId = readId || 123; // Alafasy timing matches Hafs 1-to-1 cleanly
+  const isScaledReference = !readId;
+  const cacheKey = `tim2:${effectiveReadId}:${surahNumber}:${expectedHafsCount}:${riwayahId}`;
+  const cached = await DB.get<AyahTiming[]>('kv', cacheKey);
+  if (cached && cached.length > 0) {
+    return { timings: cached, isScaledReference };
+  }
+
+  const raw = await fetchRawTimings(effectiveReadId, surahNumber);
+  if (!raw.length) return { timings: [], isScaledReference };
+
+  let aligned = raw;
+
+  // 1) Non-Kufi Surah 1 (Al-Fatiha): Basmalah is 0..raw[0].start_time (Hafs Ayah 1),
+  //    raw[0..4] are Hafs Ayahs 2..6, and raw[5..end] combine into Hafs Ayah 7.
+  if (
+    surahNumber === 1 &&
+    NON_KUFI_SURAH1_RIWAYAT.has(riwayahId) &&
+    raw.length >= 6 &&
+    raw[0].start_time > 3000
+  ) {
+    aligned = [
+      { ayah: 1, start_time: 0, end_time: raw[0].start_time },
+      { ayah: 2, start_time: raw[0].start_time, end_time: raw[0].end_time },
+      { ayah: 3, start_time: raw[1].start_time, end_time: raw[1].end_time },
+      { ayah: 4, start_time: raw[2].start_time, end_time: raw[2].end_time },
+      { ayah: 5, start_time: raw[3].start_time, end_time: raw[3].end_time },
+      { ayah: 6, start_time: raw[4].start_time, end_time: raw[4].end_time },
+      {
+        ayah: 7,
+        start_time: raw[5].start_time,
+        end_time: raw[raw.length - 1].end_time,
+      },
+    ];
+  } else if (expectedHafsCount > 0 && raw.length !== expectedHafsCount) {
+    // 2) Surah has different Mushaf verse numbering in this Riwayah vs Hafs (e.g. Baqarah 285 vs 286).
+    const ref = await fetchRawTimings(123, surahNumber);
+
+    if (
+      raw.length === expectedHafsCount - 1 &&
+      MERGED_MUQATTAAT_SURAHS.has(surahNumber) &&
+      raw.length >= 2
+    ) {
+      // Exact split of merged Ayah 1 (Huruf Muqatta'at + Ayah 2), keeping exact timestamps for Ayahs 3..N!
+      let splitRatio = 0.35;
+      if (ref.length >= 2) {
+        const d1 = Math.max(500, ref[0].end_time - ref[0].start_time);
+        const d2 = Math.max(500, ref[1].end_time - ref[1].start_time);
+        splitRatio = d1 / (d1 + d2);
+      }
+      const first = raw[0];
+      const splitMs = Math.round(
+        first.start_time + (first.end_time - first.start_time) * splitRatio
+      );
+      aligned = [
+        { ayah: 1, start_time: first.start_time, end_time: splitMs },
+        { ayah: 2, start_time: splitMs, end_time: first.end_time },
+        ...raw.slice(1).map((t, idx) => ({
+          ayah: idx + 3,
+          start_time: t.start_time,
+          end_time: t.end_time,
+        })),
+      ];
+    } else if (ref.length === expectedHafsCount) {
+      // Map Hafs reference intervals proportionally onto this Riwayah's actual recitation span
+      const tStart = raw[0].start_time;
+      const tSpan = Math.max(1000, raw[raw.length - 1].end_time - tStart);
+      const rStart = ref[0].start_time;
+      const rSpan = Math.max(1000, ref[ref.length - 1].end_time - rStart);
+      aligned = ref.map((t, idx) => ({
+        ayah: idx + 1,
+        start_time: Math.round(tStart + ((t.start_time - rStart) / rSpan) * tSpan),
+        end_time: Math.round(tStart + ((t.end_time - rStart) / rSpan) * tSpan),
+      }));
+    }
+  }
+
+  await DB.set('kv', cacheKey, aligned);
+  return { timings: aligned, isScaledReference };
 }

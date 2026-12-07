@@ -59,7 +59,7 @@ export const AudioBars: React.FC<AudioBarsProps> = ({
     <>
       {dlJob && (
         <div
-          className="fixed left-3 right-3 z-30 max-w-xl mx-auto rounded-2xl bg-[var(--card)] border border-[var(--line)] px-3.5 py-2.5 flex items-center gap-3 text-xs shadow-lg"
+          className="fixed left-3 right-3 z-[85] max-w-xl mx-auto rounded-2xl bg-[var(--card)] border border-[var(--line)] px-3.5 py-2.5 flex items-center gap-3 text-xs shadow-lg"
           style={{ bottom: 'calc(68px + var(--safe-b))' }}
         >
           <div className="flex-1 min-w-0">
