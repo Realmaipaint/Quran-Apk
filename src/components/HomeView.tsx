@@ -1,15 +1,46 @@
-import React from 'react';
-import { BookOpen, Headphones, Compass, CircleDot, MapPin, Play, Settings, Search } from 'lucide-react';
-import type { Ayah, Lang, LocationData, ReadProgress, Surah } from '../lib/types';
+import React, { useEffect, useState } from 'react';
+import {
+  BookOpen,
+  Headphones,
+  Compass,
+  CircleDot,
+  MapPin,
+  Play,
+  Settings,
+  Search,
+  Mic,
+  Languages,
+  Sparkles,
+  Sun,
+  Award,
+  BookMarked,
+} from 'lucide-react';
+import type { Ayah, Lang, LocationData, ReadProgress, RiwayahId, Surah } from '../lib/types';
 import { tt } from '../lib/i18n';
 import { dayAyahNumber, nextPrayer, prayerTimes, shortArabicSurahName, toAr } from '../lib/quranLib';
 import type { PrayerKey } from '../lib/quranLib';
+import { riwayahOf } from '../lib/riwayat';
+import { TajweedText } from '../lib/tajweed';
 import { SurahCalligraphy } from './SurahCalligraphy';
+import type { FeatureStudioId } from './FeatureStudios';
+
+import quranPhoto1 from '../assets/images/open_quran_emerald_1796665946847.jpg';
+import quranPhoto2 from '../assets/images/open_quran_lantern_1796665946421.jpg';
+import quranPhoto3 from '../assets/images/open_quran_masjid_1796665947528.jpg';
+
+const HERO_QURAN_IMAGES = [
+  { src: quranPhoto1, alt: 'مصحف مفتوح بإضاءة زمردية' },
+  { src: quranPhoto2, alt: 'مصحف كريم مع فانوس مضيء' },
+  { src: quranPhoto3, alt: 'مصحف شريف في رحاب المسجد' },
+];
 
 interface HomeViewProps {
   lang: Lang;
   surahs: Surah[];
   ayahs: Ayah[];
+  tajweedTexts: string[] | null;
+  tajweedEnabled: boolean;
+  riwayahId: RiwayahId;
   lastAyahNum: number;
   readProgress: ReadProgress;
   location: LocationData | null;
@@ -21,6 +52,9 @@ interface HomeViewProps {
   onOpenTasbih: () => void;
   onOpenPrayerPage: () => void;
   onOpenLocationSheet: () => void;
+  onOpenRiwayat: () => void;
+  onOpenVoiceCorrector: (ayahNum?: number) => void;
+  onOpenFeature: (id: FeatureStudioId) => void;
   onPlayAyah: (ayahNum: number, endNum?: number) => void;
 }
 
@@ -35,6 +69,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   lang,
   surahs,
   ayahs,
+  tajweedTexts,
+  tajweedEnabled,
+  riwayahId,
   lastAyahNum,
   readProgress,
   location,
@@ -46,9 +83,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenTasbih,
   onOpenPrayerPage,
   onOpenLocationSheet,
+  onOpenRiwayat,
+  onOpenVoiceCorrector,
+  onOpenFeature,
   onPlayAyah,
 }) => {
   const isAr = lang === 'ar';
+  const [photoIdx, setPhotoIdx] = useState(0);
+
+  // Auto-cycle real Open Qur'an photos smoothly every 4.5 seconds
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setPhotoIdx((prev) => (prev + 1) % HERO_QURAN_IMAGES.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, []);
+
   const lastAyah = ayahs[(lastAyahNum || 1) - 1] || ayahs[0];
   const lastSurah = surahs[lastAyah.s - 1];
   const pct = Math.min(100, Math.round((100 * readProgress.all.length) / 604));
@@ -56,6 +106,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const dayN = dayAyahNumber();
   const dayAyah = ayahs[dayN - 1] || ayahs[0];
   const daySurah = surahs[dayAyah.s - 1];
+  const activeRw = riwayahOf(riwayahId);
 
   const now = new Date();
   const pt = location ? prayerTimes(now, location.lat, location.lng, method) : null;
@@ -109,16 +160,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Cream / Ivory Rounded Sheet */}
       <div className="flex-1 bg-[var(--bg)] rounded-t-[28px] -mt-3 px-4 pt-5 pb-24">
         <div className="max-w-4xl mx-auto space-y-5">
-          {/* Top Grid: Continue Reading Hero + Quick Actions */}
+          {/* Top Grid: Continue Reading Hero (with Animated Cycling Open Qur'an Photos) + Quick Actions */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
             {/* Hero Continue Reading */}
-            <div className="md:col-span-7 rounded-2xl bg-[var(--green)] text-[var(--on-green)] p-4 flex flex-col justify-between">
+            <div className="md:col-span-7 rounded-2xl bg-[var(--green)] text-[var(--on-green)] p-4 flex flex-col justify-between overflow-hidden">
               <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-xs opacity-85">
-                    {isAr ? `سورة ${shortArabicSurahName(lastSurah.name)}` : lastSurah.en} ·{' '}
-                    {tt(lang, 'ayah_word')} {isAr ? toAr(lastAyah.a) : lastAyah.a} ·{' '}
-                    {tt(lang, 'page_word')} {isAr ? toAr(lastAyah.p) : lastAyah.p}
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-medium opacity-90 flex items-center gap-1.5 flex-wrap">
+                    <span>
+                      {isAr ? `سورة ${shortArabicSurahName(lastSurah.name)}` : lastSurah.en} ·{' '}
+                      {tt(lang, 'ayah_word')} {isAr ? toAr(lastAyah.a) : lastAyah.a} ·{' '}
+                      {tt(lang, 'page_word')} {isAr ? toAr(lastAyah.p) : lastAyah.p}
+                    </span>
                   </div>
                   <div className="mt-1">
                     <SurahCalligraphy
@@ -126,36 +179,41 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       className="text-[32px] text-[var(--on-green)]"
                     />
                   </div>
+                  <button
+                    onClick={onOpenRiwayat}
+                    className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-semibold transition-colors"
+                  >
+                    <Languages className="w-3 h-3" />
+                    <span>{isAr ? `رواية: ${activeRw.ar}` : activeRw.en}</span>
+                  </button>
                 </div>
-                <svg
-                  width="92"
-                  height="58"
-                  viewBox="0 0 120 74"
-                  aria-hidden="true"
-                  className="shrink-0 hero-float"
+
+                {/* Animated Cycling Real Open Qur'an Picture Frame */}
+                <div
+                  onClick={() => setPhotoIdx((p) => (p + 1) % HERO_QURAN_IMAGES.length)}
+                  className="relative w-[112px] h-[84px] sm:w-[132px] sm:h-[96px] rounded-2xl overflow-hidden border-2 border-[var(--gold)]/80 shadow-lg shrink-0 cursor-pointer hero-float bg-[#073710]"
                 >
-                  <path d="M60 62L16 70 40 60h40l24 10z" fill="#8A5A2B" />
-                  <path
-                    d="M60 14C48 6 28 6 12 12v44c16-6 36-6 48 2z"
-                    fill="#FCF8E3"
-                    stroke="#C69B2C"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M60 14C72 6 92 6 108 12v44c-16-6-36-6-48 2z"
-                    fill="#FCF8E3"
-                    stroke="#C69B2C"
-                    strokeWidth="2"
-                  />
-                  <path d="M60 14v44" stroke="#C69B2C" strokeWidth="2" />
-                  <path
-                    d="M22 22c10-2 22-1 32 3M22 31c10-2 22-1 32 3M22 40c10-2 22-1 32 3M98 22c-10-2-22-1-32 3M98 31c-10-2-22-1-32 3M98 40c-10-2-22-1-32 3"
-                    stroke="#0B5B1B"
-                    strokeWidth="2"
-                    fill="none"
-                    strokeLinecap="round"
-                  />
-                </svg>
+                  {HERO_QURAN_IMAGES.map((img, idx) => (
+                    <img
+                      key={img.src}
+                      src={img.src}
+                      alt={img.alt}
+                      className={`absolute inset-0 w-full h-full object-cover transition-all duration-1000 ease-in-out ${
+                        idx === photoIdx ? 'opacity-100 scale-100' : 'opacity-0 scale-110'
+                      }`}
+                    />
+                  ))}
+                  <div className="absolute inset-x-0 bottom-0 h-5 bg-gradient-to-t from-black/45 to-transparent flex items-end justify-center pb-1 gap-1">
+                    {HERO_QURAN_IMAGES.map((_, idx) => (
+                      <span
+                        key={idx}
+                        className={`h-1 rounded-full transition-all ${
+                          idx === photoIdx ? 'w-3 bg-[var(--gold)]' : 'w-1 bg-white/60'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <div className="mt-3">
@@ -223,7 +281,80 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          {/* Bottom Grid: Prayer Times + Verse of the Day */}
+          {/* 5 Brand-New Islamic & Learning Features + 12 Riwayat Center */}
+          <section>
+            <div className="flex items-center justify-between mb-2 px-1">
+              <h2 className="text-[13px] font-bold text-[var(--ink)]">
+                {isAr ? 'الروايات والميزات الذكية الجديدة' : 'Riwayat & New Smart Features'}
+              </h2>
+              <button
+                onClick={onOpenRiwayat}
+                className="text-xs font-bold text-[var(--green)] hover:underline"
+              >
+                {isAr ? '١٢ رواية كاملة ‹' : '12 Riwayat ›'}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+              {[
+                {
+                  id: 'riwayat',
+                  title: isAr ? '١٢ رواية كاملة' : '12 Riwayat',
+                  sub: isAr ? 'مصحف وقراءات' : 'Full Qiraat',
+                  Icon: Languages,
+                  onClick: onOpenRiwayat,
+                },
+                {
+                  id: 'voice',
+                  title: isAr ? 'المُصحِّح الصوتي' : 'Voice Check',
+                  sub: isAr ? 'تصحيح التلاوة حياً' : 'Live Recite AI',
+                  Icon: Mic,
+                  onClick: () => onOpenVoiceCorrector(lastAyah.n),
+                },
+                {
+                  id: 'tajweed',
+                  title: isAr ? 'أحكام التجويد' : 'Tajweed Guide',
+                  sub: isAr ? 'تلوين وأمثلة' : 'Rules & Audio',
+                  Icon: Sparkles,
+                  onClick: () => onOpenFeature('tajweed_guide'),
+                },
+                {
+                  id: 'adhkar',
+                  title: isAr ? 'حصن المسلم' : 'Adhkar',
+                  sub: isAr ? 'الصباح والمساء' : 'Daily Duas',
+                  Icon: Sun,
+                  onClick: () => onOpenFeature('adhkar'),
+                },
+                {
+                  id: 'hifz_quiz',
+                  title: isAr ? 'اختبار الحفظ' : 'Hifz Quiz',
+                  sub: isAr ? 'تثبيت المتشابهات' : 'Verse Test',
+                  Icon: Award,
+                  onClick: () => onOpenFeature('hifz_quiz'),
+                },
+                {
+                  id: 'tafsir_hub',
+                  title: isAr ? 'واحة التفسير' : 'Tafsir Hub',
+                  sub: isAr ? 'التفسير الميسر' : 'Meanings',
+                  Icon: BookMarked,
+                  onClick: () => onOpenFeature('tafsir_hub'),
+                },
+              ].map(({ id, title, sub, Icon, onClick }) => (
+                <button
+                  key={id}
+                  onClick={onClick}
+                  className="surah-card rounded-2xl p-3 flex flex-col items-start gap-1.5 text-start hover:border-[var(--green)]/40 active:scale-[0.98] transition-all"
+                >
+                  <span className="w-8 h-8 rounded-full bg-[var(--mint)] text-[var(--green)] flex items-center justify-center">
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <div className="text-xs font-bold text-[var(--green2)] truncate w-full">{title}</div>
+                  <div className="text-[10.5px] text-[var(--mute)] truncate w-full">{sub}</div>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Bottom Grid: Prayer Times + Verse of the Day (with Tajweed colors) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Prayer Times */}
             <section>
@@ -275,10 +406,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
               )}
             </section>
 
-            {/* Verse of the Day */}
+            {/* Verse of the Day with Full Tajweed Highlighting */}
             <section>
               <div className="flex items-center justify-between mb-2 px-1">
                 <h2 className="text-[13px] font-bold text-[var(--ink)]">{tt(lang, 'verse_of_day')}</h2>
+                <button
+                  onClick={() => onOpenFeature('tajweed_guide')}
+                  className="text-[11px] font-semibold text-[var(--green)] hover:underline"
+                >
+                  {isAr ? 'مُلوّنة بالتجويد' : 'Tajweed Colored'}
+                </button>
               </div>
               <div className="surah-card rounded-2xl p-4">
                 <p
@@ -286,7 +423,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   dir="rtl"
                   lang="ar"
                 >
-                  {dayAyah.x}{' '}
+                  <TajweedText
+                    text={dayAyah.x}
+                    taggedText={tajweedTexts?.[dayAyah.n - 1]}
+                    enabled={tajweedEnabled}
+                  />{' '}
                   <span className="ayah-end-mark">{toAr(dayAyah.a)}</span>
                 </p>
                 <div className="text-xs text-[var(--mute)] text-center mt-1">

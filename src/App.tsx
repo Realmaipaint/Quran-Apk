@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AppSettings,
+  AyahTiming,
   DownloadJob,
   IndexTab,
   LocationData,
   QuranData,
   ReadProgress,
+  RiwayahId,
+  Surah,
   TabId,
   TasbihState,
   TranslationCode,
@@ -22,6 +25,15 @@ import {
   type BuiltQuran,
 } from './lib/db';
 import { RECITERS, dayKey, recOf } from './lib/quranLib';
+import {
+  RIWAYAT,
+  fetchRiwayahTexts,
+  fetchSurahTimings,
+  riwayahOf,
+  riwayahReciterOf,
+  surahMp3Url,
+} from './lib/riwayat';
+import { fetchAndCacheTajweedTexts } from './lib/tajweed';
 import { tt } from './lib/i18n';
 import { SplashScreen } from './components/SplashScreen';
 import { BottomNav } from './components/BottomNav';
@@ -33,10 +45,16 @@ import { MushafReader } from './components/MushafReader';
 import { SubPages } from './components/SubPages';
 import { AudioBars } from './components/AudioBars';
 import { ActionSheet } from './components/ActionSheet';
+import { RiwayatSheet } from './components/RiwayatSheet';
+import { VoiceRecitationCorrector } from './components/VoiceRecitationCorrector';
+import { FeatureStudios, type FeatureStudioId } from './components/FeatureStudios';
 
 const DEFAULT_SETTINGS: AppSettings = {
   lang: 'ar',
   reciter: 'ar.alafasy',
+  riwayah: 'hafs',
+  riwayahReciterId: 'hafs.alafasy',
+  tajweed: true,
   quality: 'high',
   tr: 'off',
   theme: 'light',
@@ -53,7 +71,13 @@ const DEFAULT_SETTINGS: AppSettings = {
 export function App() {
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = LS.get<Partial<AppSettings>>('nq.s', {});
-    const merged: AppSettings = { ...DEFAULT_SETTINGS, ...saved };
+    const merged: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      ...saved,
+      riwayah: saved.riwayah || 'hafs',
+      riwayahReciterId: saved.riwayahReciterId || 'hafs.alafasy',
+      tajweed: saved.tajweed !== undefined ? saved.tajweed : true,
+    };
     if (!saved.v3) {
       merged.lang = 'ar';
       merged.fs = 26;
@@ -81,6 +105,8 @@ export function App() {
   const [splashBusy, setSplashBusy] = useState(true);
   const [splashRetry, setSplashRetry] = useState(false);
   const [quran, setQuran] = useState<BuiltQuran | null>(null);
+  const [tajweedTexts, setTajweedTexts] = useState<string[] | null>(null);
+  const [riwayahTexts, setRiwayahTexts] = useState<string[] | null>(null);
   const [translation, setTranslation] = useState<string[] | null>(null);
 
   // Navigation & Overlays
@@ -94,6 +120,10 @@ export function App() {
   const [activeSub, setActiveSub] = useState<SubPageId>(null);
   const [locTrigger, setLocTrigger] = useState(false);
   const [infoModal, setInfoModal] = useState<'none' | 'about' | 'privacy'>('none');
+  const [riwayatOpen, setRiwayatOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [voiceStartAyah, setVoiceStartAyah] = useState(1);
+  const [activeFeature, setActiveFeature] = useState<FeatureStudioId>(null);
 
   // Toast
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -106,7 +136,9 @@ export function App() {
 
   // Audio Download tracking
   const downloadedMapRef = useRef<Record<string, Set<number>>>({});
+  const riwDownloadedMapRef = useRef<Record<string, Set<number>>>({});
   const [downloadedCounts, setDownloadedCounts] = useState<Record<string, number>>({});
+  const [riwDownloadedCounts, setRiwDownloadedCounts] = useState<Record<string, number>>({});
   const [dlJob, setDlJob] = useState<DownloadJob | null>(null);
   const dlJobRef = useRef<DownloadJob | null>(null);
 
@@ -116,6 +148,14 @@ export function App() {
       counts[r.id] = downloadedMapRef.current[r.id]?.size || 0;
     }
     setDownloadedCounts(counts);
+
+    const rCounts: Record<string, number> = {};
+    for (const rw of RIWAYAT) {
+      for (const rec of rw.reciters) {
+        rCounts[rec.id] = riwDownloadedMapRef.current[rec.id]?.size || 0;
+      }
+    }
+    setRiwDownloadedCounts(rCounts);
   }, []);
 
   const loadReciterDownloads = useCallback(
@@ -124,6 +164,19 @@ export function App() {
       const ks = await DB.keys('audio', IDBKeyRange.bound(`${rid}:`, `${rid}:\uffff`));
       const set = new Set<number>(ks.map((k) => Number(String(k).slice(rid.length + 1))));
       downloadedMapRef.current[rid] = set;
+      refreshDownloadedCounts();
+      return set;
+    },
+    [refreshDownloadedCounts]
+  );
+
+  const loadRiwayahDownloads = useCallback(
+    async (riwRecId: string): Promise<Set<number>> => {
+      if (riwDownloadedMapRef.current[riwRecId]) return riwDownloadedMapRef.current[riwRecId];
+      const prefix = `riw:${riwRecId}:s:`;
+      const ks = await DB.keys('audio', IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+      const set = new Set<number>(ks.map((k) => Number(String(k).slice(prefix.length))));
+      riwDownloadedMapRef.current[riwRecId] = set;
       refreshDownloadedCounts();
       return set;
     },
@@ -183,6 +236,11 @@ export function App() {
     ready: false,
     counted: false,
     sleepTimer: undefined as number | undefined,
+    riwayahSurah: 0,
+    riwayahReciterKey: '',
+    timings: [] as AyahTiming[],
+    timingsScaled: false,
+    stopAtMs: 0,
   });
 
   const quranRef = useRef<BuiltQuran | null>(null);
@@ -197,12 +255,137 @@ export function App() {
     return x.start + x.count - 1;
   };
 
+  const playRiwayahAyah = useCallback(
+    async (n: number, singleAyahOnly = false) => {
+      const a = audioRef.current;
+      const q = quranRef.current;
+      if (!a || !q) return;
+      const y = q.ayahs[n - 1];
+      if (!y) return;
+      const sObj = q.surahs[y.s - 1];
+      const rw = riwayahOf(settingsRef.current.riwayah);
+      const rec = riwayahReciterOf(settingsRef.current.riwayah, settingsRef.current.riwayahReciterId);
+      const st = playerStateRef.current;
+      const tk = ++st.tk;
+
+      st.cur = n;
+      st.counted = false;
+      setPlayingAyah(n);
+      setLastRead({ n });
+      LS.set('nq.last', { n });
+      setReaderPage(y.p);
+      setHighlightAyah(n);
+
+      const needNewAudio =
+        st.riwayahSurah !== y.s ||
+        st.riwayahReciterKey !== rec.id ||
+        !a.getAttribute('src');
+
+      const { timings, isScaledReference } = await fetchSurahTimings(rec.timingReadId, y.s);
+      if (tk !== st.tk) return;
+      st.timings = timings;
+      st.timingsScaled = isScaledReference;
+
+      const seekToAyah = () => {
+        if (!timings.length) {
+          const frac = (y.a - 1) / Math.max(1, sObj.count);
+          if (Number.isFinite(a.duration) && a.duration > 0) {
+            a.currentTime = frac * a.duration;
+          }
+          st.stopAtMs = 0;
+          return;
+        }
+        const entry = timings.find((t) => t.ayah === y.a);
+        const refMax = timings[timings.length - 1]?.end_time || 1;
+        const scale =
+          isScaledReference && Number.isFinite(a.duration) && a.duration > 0
+            ? (a.duration * 1000) / refMax
+            : 1;
+        if (entry) {
+          a.currentTime = Math.max(0, (entry.start_time * scale) / 1000);
+          st.stopAtMs = singleAyahOnly ? entry.end_time * scale : 0;
+        } else {
+          st.stopAtMs = 0;
+        }
+      };
+
+      if (!needNewAudio) {
+        seekToAyah();
+        a.playbackRate = settingsRef.current.rate;
+        a.play().catch(() => {});
+        return;
+      }
+
+      st.riwayahSurah = y.s;
+      st.riwayahReciterKey = rec.id;
+      st.ready = false;
+
+      let blob: Blob | undefined;
+      try {
+        blob = await DB.get<Blob>('audio', `riw:${rec.id}:s:${y.s}`);
+      } catch {
+        blob = undefined;
+      }
+      if (tk !== st.tk) return;
+
+      if (st.objUrl) {
+        URL.revokeObjectURL(st.objUrl);
+        st.objUrl = null;
+      }
+
+      let url = '';
+      if (blob) {
+        url = URL.createObjectURL(blob);
+        st.objUrl = url;
+        st.local = true;
+      } else {
+        if (!navigator.onLine) {
+          showToast(tt(settingsRef.current.lang, 'no_net_verse'));
+          a.pause();
+          return;
+        }
+        url = surahMp3Url(rec.server, y.s);
+        st.local = false;
+      }
+
+      a.src = url;
+      a.defaultPlaybackRate = settingsRef.current.rate;
+      a.playbackRate = settingsRef.current.rate;
+      const onLoaded = () => {
+        a.removeEventListener('loadedmetadata', onLoaded);
+        seekToAyah();
+        a.play().catch((err) => {
+          if (err?.name === 'NotAllowedError') setIsPlaying(false);
+        });
+      };
+      a.addEventListener('loadedmetadata', onLoaded);
+      a.play().catch(() => {});
+
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: `${settingsRef.current.lang === 'ar' ? sObj.name : sObj.en} · ${rw.ar}`,
+          artist: settingsRef.current.lang === 'ar' ? rec.ar : rec.en,
+          album: tt(settingsRef.current.lang, 'app_title'),
+        });
+      }
+    },
+    [showToast]
+  );
+
   const playN = useCallback(
     async (n: number) => {
+      if (settingsRef.current.riwayah !== 'hafs') {
+        const st = playerStateRef.current;
+        await playRiwayahAyah(n, st.start === st.end && st.start === n);
+        return;
+      }
       const a = audioRef.current;
       const q = quranRef.current;
       if (!a || !q) return;
       const st = playerStateRef.current;
+      st.riwayahSurah = 0;
+      st.timings = [];
+      st.stopAtMs = 0;
       const tk = ++st.tk;
       st.cur = n;
       st.counted = false;
@@ -274,7 +457,7 @@ export function App() {
         });
       }
     },
-    [loadReciterDownloads, showToast]
+    [loadReciterDownloads, playRiwayahAyah, showToast]
   );
 
   const playFrom = useCallback(
@@ -314,6 +497,18 @@ export function App() {
     const onEnded = () => {
       const st = playerStateRef.current;
       const s = settingsRef.current;
+      if (st.riwayahSurah > 0) {
+        if (s.next && quranRef.current && st.riwayahSurah < 114) {
+          const nextSurahObj = quranRef.current.surahs[st.riwayahSurah];
+          if (nextSurahObj) {
+            playRiwayahAyah(nextSurahObj.start);
+            return;
+          }
+        }
+        st.ready = false;
+        setIsPlaying(false);
+        return;
+      }
       if (s.repeat === 0 || st.rep + 1 < s.repeat) {
         st.rep++;
         a.currentTime = 0;
@@ -341,9 +536,63 @@ export function App() {
       st.ready = false;
       setIsPlaying(false);
     };
+    const onTimeUpdate = () => {
+      const st = playerStateRef.current;
+      const q = quranRef.current;
+      if (!st.riwayahSurah || !q || a.paused) return;
+      const ms = a.currentTime * 1000;
+      if (st.stopAtMs > 0 && ms >= st.stopAtMs) {
+        st.stopAtMs = 0;
+        a.pause();
+        return;
+      }
+      const sObj = q.surahs[st.riwayahSurah - 1];
+      if (!sObj) return;
+      let activeAyahInSurah = 1;
+      if (st.timings.length > 0) {
+        const refMax = st.timings[st.timings.length - 1]?.end_time || 1;
+        const scale =
+          st.timingsScaled && Number.isFinite(a.duration) && a.duration > 0
+            ? (a.duration * 1000) / refMax
+            : 1;
+        const found = st.timings.find((t) => ms >= t.start_time * scale && ms <= t.end_time * scale);
+        if (found) activeAyahInSurah = found.ayah;
+        else {
+          for (let k = st.timings.length - 1; k >= 0; k--) {
+            if (ms >= st.timings[k].start_time * scale) {
+              activeAyahInSurah = st.timings[k].ayah;
+              break;
+            }
+          }
+        }
+      } else if (Number.isFinite(a.duration) && a.duration > 0) {
+        activeAyahInSurah = Math.min(
+          sObj.count,
+          Math.max(1, Math.floor((a.currentTime / a.duration) * sObj.count) + 1)
+        );
+      }
+      const globalAyah = sObj.start + activeAyahInSurah - 1;
+      if (globalAyah !== st.cur && globalAyah >= 1 && globalAyah <= 6236) {
+        st.cur = globalAyah;
+        setPlayingAyah(globalAyah);
+        setHighlightAyah(globalAyah);
+        setLastRead({ n: globalAyah });
+        LS.set('nq.last', { n: globalAyah });
+        const ayObj = q.ayahs[globalAyah - 1];
+        if (ayObj) {
+          setReaderPage(ayObj.p);
+        }
+      }
+    };
     const onError = () => {
       const st = playerStateRef.current;
-      if (st.local || !a.getAttribute('src')) return;
+      if (st.local || !a.getAttribute('src') || st.riwayahSurah > 0) {
+        if (st.riwayahSurah > 0) {
+          showToast(tt(settingsRef.current.lang, 'audio_not_found'));
+          a.pause();
+        }
+        return;
+      }
       const rid = settingsRef.current.reciter;
       brmemRef.current[rid] = (brmemRef.current[rid] || 0) + 1;
       if (brmemRef.current[rid] >= BRS.length) {
@@ -360,6 +609,7 @@ export function App() {
     a.addEventListener('pause', onPause);
     a.addEventListener('playing', onPlaying);
     a.addEventListener('ended', onEnded);
+    a.addEventListener('timeupdate', onTimeUpdate);
     a.addEventListener('error', onError);
 
     return () => {
@@ -368,9 +618,10 @@ export function App() {
       a.removeEventListener('pause', onPause);
       a.removeEventListener('playing', onPlaying);
       a.removeEventListener('ended', onEnded);
+      a.removeEventListener('timeupdate', onTimeUpdate);
       a.removeEventListener('error', onError);
     };
-  }, [markRead, playN, showToast]);
+  }, [markRead, playN, playRiwayahAyah, showToast]);
 
   const togglePlay = useCallback(() => {
     const a = audioRef.current;
@@ -444,7 +695,19 @@ export function App() {
         }
       }
 
-      await Promise.all(RECITERS.map((r) => loadReciterDownloads(r.id)));
+      await Promise.all([
+        ...RECITERS.map((r) => loadReciterDownloads(r.id)),
+        ...RIWAYAT.flatMap((rw) => rw.reciters.map((rec) => loadRiwayahDownloads(rec.id))),
+      ]);
+
+      // Load cached Tajweed + active Riwayah text (and update in background if online)
+      DB.get<string[]>('kv', 'tajweed.v1').then((tArr) => {
+        if (tArr && tArr.length === 6236) setTajweedTexts(tArr);
+        else fetchAndCacheTajweedTexts().then((fresh) => fresh && setTajweedTexts(fresh));
+      });
+      if (settingsRef.current.riwayah !== 'hafs') {
+        fetchRiwayahTexts(settingsRef.current.riwayah).then((arr) => arr && setRiwayahTexts(arr));
+      }
 
       const remaining = Math.max(0, 3000 - (Date.now() - t0));
       await sleep(remaining);
@@ -463,7 +726,7 @@ export function App() {
           : tt(settingsRef.current.lang, 'dl_quran_err')
       );
     }
-  }, [loadReciterDownloads]);
+  }, [loadReciterDownloads, loadRiwayahDownloads]);
 
   useEffect(() => {
     boot();
@@ -635,6 +898,115 @@ export function App() {
     [loadReciterDownloads, refreshDownloadedCounts, showToast]
   );
 
+  const startRiwayahDownload = useCallback(
+    async (riwayahId: RiwayahId, reciterId: string, surahsList?: number[]) => {
+      if (dlJobRef.current) {
+        showToast(tt(settingsRef.current.lang, 'dl_running'));
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast(tt(settingsRef.current.lang, 'no_internet'));
+        return;
+      }
+      const rw = riwayahOf(riwayahId);
+      const rec = riwayahReciterOf(riwayahId, reciterId);
+      const allNums = surahsList || Array.from({ length: 114 }, (_, i) => i + 1);
+      const have = await loadRiwayahDownloads(rec.id);
+      const todo = allNums.filter((s) => !have.has(s));
+      if (!todo.length) {
+        showToast(tt(settingsRef.current.lang, 'already_dl'));
+        return;
+      }
+
+      const label = `${rw.ar} · ${rec.ar}`;
+      const job: DownloadJob = {
+        rid: `riw:${rec.id}`,
+        label,
+        total: allNums.length,
+        done: allNums.length - todo.length,
+        cancel: false,
+        err: null,
+        failed: 0,
+      };
+      dlJobRef.current = job;
+      setDlJob({ ...job });
+
+      let idx = 0;
+      const worker = async () => {
+        while (!job.cancel) {
+          const sno = todo[idx++];
+          if (sno === undefined) break;
+          let ok = false;
+          for (let attempt = 0; attempt < 3 && !job.cancel; attempt++) {
+            try {
+              const r = await fetch(surahMp3Url(rec.server, sno));
+              if (!r.ok) throw new Error(`HTTP ${r.status}`);
+              const blob = await r.blob();
+              await DB.set('audio', `riw:${rec.id}:s:${sno}`, blob);
+              have.add(sno);
+              job.done++;
+              setDlJob({ ...job });
+              refreshDownloadedCounts();
+              ok = true;
+              break;
+            } catch (e: any) {
+              if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
+                job.err = 'quota';
+                job.cancel = true;
+                break;
+              }
+              await sleep(700 * (attempt + 1));
+            }
+          }
+          if (!ok && !job.cancel) {
+            if (++job.failed > 10) {
+              job.err = 'net';
+              job.cancel = true;
+            }
+          }
+        }
+      };
+
+      await Promise.all([worker(), worker()]);
+      dlJobRef.current = null;
+      setDlJob(null);
+      refreshDownloadedCounts();
+
+      if (job.err === 'quota') showToast(tt(settingsRef.current.lang, 'quota_full'));
+      else if (job.err === 'net') showToast(tt(settingsRef.current.lang, 'dl_net_lost'));
+      else if (job.cancel) showToast(tt(settingsRef.current.lang, 'dl_stopped'));
+      else showToast(tt(settingsRef.current.lang, 'dl_done') + label);
+    },
+    [loadRiwayahDownloads, refreshDownloadedCounts, showToast]
+  );
+
+  const selectRiwayah = useCallback(
+    async (riwayahId: RiwayahId, reciterId: string, keepOpen = false) => {
+      const rw = riwayahOf(riwayahId);
+      const rec = riwayahReciterOf(riwayahId, reciterId);
+      stopPlay();
+      settingsRef.current = {
+        ...settingsRef.current,
+        riwayah: riwayahId,
+        riwayahReciterId: rec.id,
+      };
+      handleUpdateSettings({ riwayah: riwayahId, riwayahReciterId: rec.id });
+      showToast(
+        settingsRef.current.lang === 'ar'
+          ? `تم التبديل إلى رواية ${rw.ar} (${rec.ar})`
+          : `Switched to ${rw.en} (${rec.en})`
+      );
+      if (riwayahId === 'hafs') {
+        setRiwayahTexts(null);
+      } else {
+        const arr = await fetchRiwayahTexts(riwayahId);
+        setRiwayahTexts(arr);
+      }
+      if (!keepOpen) setRiwayatOpen(false);
+    },
+    [handleUpdateSettings, showToast, stopPlay]
+  );
+
   const surahDownloadedCount = useCallback((rid: string, surahNumber: number) => {
     const q = quranRef.current;
     const set = downloadedMapRef.current[rid];
@@ -643,6 +1015,10 @@ export function App() {
     let c = 0;
     for (let n = s.start; n < s.start + s.count; n++) if (set.has(n)) c++;
     return c;
+  }, []);
+
+  const riwayahSurahSaved = useCallback((reciterId: string, surahNumber: number) => {
+    return !!riwDownloadedMapRef.current[reciterId]?.has(surahNumber);
   }, []);
 
   const downloadedForCurrentReciter = useMemo(
@@ -660,6 +1036,20 @@ export function App() {
       LS.set('nq.last', { n: ayahNum });
     }
   }, []);
+
+  const openSurahInRiwayah = useCallback(
+    async (riwayahId: RiwayahId, reciterId: string, surah: Surah, autoPlay = false) => {
+      await selectRiwayah(riwayahId, reciterId, false);
+      const firstAyah = quranRef.current?.ayahs[surah.start - 1];
+      if (firstAyah) {
+        openReader(firstAyah.p, firstAyah.n);
+        if (autoPlay) {
+          playFrom(firstAyah.n);
+        }
+      }
+    },
+    [openReader, playFrom, selectRiwayah]
+  );
 
   const toggleBookmark = useCallback(
     (n: number) => {
@@ -697,6 +1087,9 @@ export function App() {
                 lang={settings.lang}
                 surahs={quran.surahs}
                 ayahs={quran.ayahs}
+                tajweedTexts={tajweedTexts}
+                tajweedEnabled={settings.tajweed}
+                riwayahId={settings.riwayah}
                 lastAyahNum={lastRead.n}
                 readProgress={readProgress}
                 location={location}
@@ -711,6 +1104,12 @@ export function App() {
                 onOpenTasbih={() => setActiveSub('tasbih')}
                 onOpenPrayerPage={() => setActiveSub('prayer')}
                 onOpenLocationSheet={() => setLocTrigger(true)}
+                onOpenRiwayat={() => setRiwayatOpen(true)}
+                onOpenVoiceCorrector={(ay) => {
+                  setVoiceStartAyah(ay || lastRead.n || 1);
+                  setVoiceOpen(true);
+                }}
+                onOpenFeature={(fid) => setActiveFeature(fid)}
                 onPlayAyah={(ay, end) => playFrom(ay, end)}
               />
             )}
@@ -724,6 +1123,12 @@ export function App() {
                 onSearchQueryChange={setSearchQuery}
                 surahs={quran.surahs}
                 ayahs={quran.ayahs}
+                tajweedTexts={tajweedTexts}
+                tajweedEnabled={settings.tajweed}
+                riwayahId={settings.riwayah}
+                riwayahReciterId={settings.riwayahReciterId}
+                riwayahSurahSaved={riwayahSurahSaved}
+                onOpenRiwayat={() => setRiwayatOpen(true)}
                 pages={quran.pages}
                 juzStarts={quran.juz}
                 hizbStarts={quran.hizb}
@@ -738,6 +1143,10 @@ export function App() {
                 onOpenSettings={() => setActiveSub('settings')}
                 onOpenReader={(pg, ay) => openReader(pg, ay)}
                 onDownloadSurah={(sno) => {
+                  if (settings.riwayah !== 'hafs') {
+                    startRiwayahDownload(settings.riwayah, settings.riwayahReciterId, [sno]);
+                    return;
+                  }
                   const s = quran.surahs[sno - 1];
                   const nums = Array.from({ length: s.count }, (_, i) => s.start + i);
                   const r = recOf(settings.reciter);
@@ -768,6 +1177,12 @@ export function App() {
                 bookmarkCount={bookmarks.length}
                 onBackHome={() => setActiveTab('home')}
                 onOpenSub={(sub) => setActiveSub(sub)}
+                onOpenRiwayat={() => setRiwayatOpen(true)}
+                onOpenVoiceCorrector={() => {
+                  setVoiceStartAyah(lastRead.n || 1);
+                  setVoiceOpen(true);
+                }}
+                onOpenFeature={(fid) => setActiveFeature(fid)}
                 onOpenBookmarks={() => {
                   setIndexTab('bm');
                   setActiveTab('index');
@@ -803,10 +1218,13 @@ export function App() {
             settings={settings}
             surahs={quran.surahs}
             ayahs={quran.ayahs}
+            tajweedTexts={tajweedTexts}
+            riwayahTexts={riwayahTexts}
             pages={quran.pages}
             bookmarks={bookmarks}
             translation={translation}
             downloadedCounts={downloadedCounts}
+            riwayahSurahSaved={riwayahSurahSaved}
             surahDownloadedCount={surahDownloadedCount}
             onClose={() => setReaderOpen(false)}
             onPageChange={(pg) => {
@@ -826,6 +1244,11 @@ export function App() {
                 return next;
               });
             }}
+            onOpenRiwayat={() => setRiwayatOpen(true)}
+            onOpenVoiceCorrector={(ay) => {
+              setVoiceStartAyah(ay);
+              setVoiceOpen(true);
+            }}
             onUpdateSettings={handleUpdateSettings}
             onPlayFrom={playFrom}
             onTogglePlay={togglePlay}
@@ -839,6 +1262,10 @@ export function App() {
             }}
             onToggleBookmark={toggleBookmark}
             onDownloadSurah={(sno) => {
+              if (settings.riwayah !== 'hafs') {
+                startRiwayahDownload(settings.riwayah, settings.riwayahReciterId, [sno]);
+                return;
+              }
               const s = quran.surahs[sno - 1];
               const nums = Array.from({ length: s.count }, (_, i) => s.start + i);
               const r = recOf(settings.reciter);
@@ -929,6 +1356,8 @@ export function App() {
             playingAyah={playingAyah}
             isPlaying={isPlaying}
             reciterId={settings.reciter}
+            riwayahId={settings.riwayah}
+            riwayahReciterId={settings.riwayahReciterId}
             ayahs={quran.ayahs}
             surahs={quran.surahs}
             onOpenMini={() => {
@@ -938,6 +1367,64 @@ export function App() {
             onTogglePlay={togglePlay}
             onStopPlay={stopPlay}
             toastMsg={toastMsg}
+          />
+
+          <RiwayatSheet
+            open={riwayatOpen}
+            onClose={() => setRiwayatOpen(false)}
+            lang={settings.lang}
+            surahs={quran.surahs}
+            ayahs={quran.ayahs}
+            activeRiwayah={settings.riwayah}
+            activeRiwayahReciterId={settings.riwayahReciterId}
+            riwayahDownloadedCounts={riwDownloadedCounts}
+            riwayahSurahSaved={riwayahSurahSaved}
+            dlJob={dlJob}
+            onSelectRiwayah={selectRiwayah}
+            onOpenSurahInRiwayah={openSurahInRiwayah}
+            onDownloadFullRiwayah={(rwId, recId) => startRiwayahDownload(rwId, recId)}
+            onDownloadRiwayahSurah={(rwId, recId, sno) =>
+              startRiwayahDownload(rwId, recId, [sno])
+            }
+            onDeleteRiwayahAudio={async (recId) => {
+              const prefix = `riw:${recId}:s:`;
+              await DB.del('audio', IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+              riwDownloadedMapRef.current[recId] = new Set();
+              refreshDownloadedCounts();
+              showToast(tt(settings.lang, 'deleted_msg'));
+            }}
+            onCancelDownload={() => {
+              if (dlJobRef.current) dlJobRef.current.cancel = true;
+            }}
+          />
+
+          <VoiceRecitationCorrector
+            open={voiceOpen}
+            onClose={() => setVoiceOpen(false)}
+            lang={settings.lang}
+            surahs={quran.surahs}
+            ayahs={quran.ayahs}
+            initialAyahNum={voiceStartAyah}
+            tajweedTexts={tajweedTexts}
+            riwayahId={settings.riwayah}
+            onPlayCorrectionAyah={(ay) => playFrom(ay, ay)}
+            onStopCorrectionAudio={stopPlay}
+            isAudioPlaying={isPlaying}
+          />
+
+          <FeatureStudios
+            active={activeFeature}
+            onClose={() => setActiveFeature(null)}
+            lang={settings.lang}
+            surahs={quran.surahs}
+            ayahs={quran.ayahs}
+            tajweedTexts={tajweedTexts}
+            translation={translation}
+            onPlayAyah={(ay, end) => playFrom(ay, end)}
+            onOpenReader={(pg, ay) => {
+              setActiveFeature(null);
+              openReader(pg, ay);
+            }}
           />
 
           <ActionSheet

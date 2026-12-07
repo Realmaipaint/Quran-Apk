@@ -44,6 +44,8 @@ import {
   toAr,
 } from '../lib/quranLib';
 import { DB } from '../lib/db';
+import { TajweedText } from '../lib/tajweed';
+import { riwayahOf } from '../lib/riwayat';
 import type { SubPageId } from './MoreView';
 import { ActionSheet } from './ActionSheet';
 
@@ -478,7 +480,7 @@ export const SubPages: React.FC<SubPagesProps> = ({
                 {isAr ? `${toAr(y.s)}:${toAr(y.a)}` : `${y.s}:${y.a}`}
               </div>
               <div className="font-quran text-xl leading-[2.05] text-[var(--ink)] mt-1" dir="rtl" lang="ar">
-                {y.x}
+                <TajweedText text={y.x} enabled={settings.tajweed} />
               </div>
             </button>
           );
@@ -588,6 +590,20 @@ export const SubPages: React.FC<SubPagesProps> = ({
       Icon: React.FC<{ className?: string }>;
       onClick: () => void;
     }> = [
+      {
+        id: 'taj',
+        label: isAr ? 'تلوين أحكام التجويد' : 'Tajweed Color Rules',
+        val: settings.tajweed ? (isAr ? 'مفعّل' : 'On') : (isAr ? 'متوقف' : 'Off'),
+        Icon: Star,
+        onClick: () => onUpdateSettings({ tajweed: !settings.tajweed }),
+      },
+      {
+        id: 'riw',
+        label: isAr ? 'الرواية القرآنية' : 'Qur’an Riwayah',
+        val: isAr ? riwayahOf(settings.riwayah).ar : riwayahOf(settings.riwayah).en,
+        Icon: BookOpen,
+        onClick: () => onToast(isAr ? 'يمكنك التبديل بين ١٢ رواية من الصفحة الرئيسية أو صفحة المصحف' : 'Switch among 12 Riwayat from Home or Reader'),
+      },
       {
         id: 'rec',
         label: tt(lang, 'choose_reciter'),
@@ -991,7 +1007,7 @@ export const SubPages: React.FC<SubPagesProps> = ({
             dir="rtl"
             lang="ar"
           >
-            بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+            <TajweedText text="بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ" enabled={settings.tajweed} />
           </p>
         </div>
       </ActionSheet>

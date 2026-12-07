@@ -11,7 +11,7 @@ import {
   Bookmark,
   Layers,
 } from 'lucide-react';
-import type { Ayah, IndexTab, Lang, Surah } from '../lib/types';
+import type { Ayah, IndexTab, Lang, RiwayahId, Surah } from '../lib/types';
 import { tt } from '../lib/i18n';
 import {
   ARABIC_SURAH_TRANSLATIONS,
@@ -20,6 +20,8 @@ import {
   shortArabicSurahName,
   toAr,
 } from '../lib/quranLib';
+import { riwayahOf, riwayahReciterOf } from '../lib/riwayat';
+import { TajweedText } from '../lib/tajweed';
 import { SurahCalligraphy } from './SurahCalligraphy';
 
 interface IndexViewProps {
@@ -30,6 +32,12 @@ interface IndexViewProps {
   onSearchQueryChange: (q: string) => void;
   surahs: Surah[];
   ayahs: Ayah[];
+  tajweedTexts: string[] | null;
+  tajweedEnabled: boolean;
+  riwayahId: RiwayahId;
+  riwayahReciterId: string;
+  riwayahSurahSaved?: (reciterId: string, surahNumber: number) => boolean;
+  onOpenRiwayat: () => void;
   pages: Array<[number, number]>;
   juzStarts: number[];
   hizbStarts: number[];
@@ -53,6 +61,12 @@ export const IndexView: React.FC<IndexViewProps> = ({
   onSearchQueryChange,
   surahs,
   ayahs,
+  tajweedTexts,
+  tajweedEnabled,
+  riwayahId,
+  riwayahReciterId,
+  riwayahSurahSaved,
+  onOpenRiwayat,
   pages,
   juzStarts,
   hizbStarts,
@@ -250,6 +264,26 @@ export const IndexView: React.FC<IndexViewProps> = ({
             </button>
           </div>
 
+          {/* 12 Riwayat, Reciters & Surahs Quick Switcher Strip */}
+          <button
+            onClick={onOpenRiwayat}
+            className="w-full mb-3 surah-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs hover:border-[var(--green)]/40 transition-colors"
+          >
+            <div className="text-start min-w-0">
+              <div className="font-bold text-[var(--green2)] truncate">
+                {isAr ? `الرواية: ${riwayahOf(riwayahId).ar}` : `Riwayah: ${riwayahOf(riwayahId).en}`}
+              </div>
+              <div className="text-[11px] text-[var(--mute)] truncate">
+                {isAr
+                  ? `القارئ: ${riwayahReciterOf(riwayahId, riwayahReciterId).ar}`
+                  : riwayahReciterOf(riwayahId, riwayahReciterId).en}
+              </div>
+            </div>
+            <span className="px-3 py-1 rounded-full bg-[var(--mint)] text-[var(--green2)] font-bold text-[11px] shrink-0">
+              {isAr ? 'الروايات والقرّاء (١٢) ▾' : '12 Riwayat & Reciters ▾'}
+            </span>
+          </button>
+
           {tab === 'sura' && searchQuery.trim().length >= 2 && (
             <div className="mb-3 flex justify-end">
               <button
@@ -268,7 +302,10 @@ export const IndexView: React.FC<IndexViewProps> = ({
               {surahFiltered.map((s) => {
                 const startAyah = ayahs[s.start - 1];
                 const dlCount = surahDownloadCount(s);
-                const dlState = dlCount >= s.count ? 'done' : dlCount > 0 ? 'part' : '';
+                const riwSaved =
+                  riwayahId !== 'hafs' && !!riwayahSurahSaved?.(riwayahReciterId, s.n);
+                const dlState =
+                  riwSaved || dlCount >= s.count ? 'done' : dlCount > 0 ? 'part' : '';
                 const revLabel =
                   lang === 'ar'
                     ? ARABIC_SURAH_TRANSLATIONS[s.type] || tt(lang, 'makkah')
@@ -320,9 +357,14 @@ export const IndexView: React.FC<IndexViewProps> = ({
 
                     <button
                       onClick={() => {
-                        if (dlCount >= s.count) {
-                          const r = recOf(reciterId);
-                          onToast(tt(lang, 'surah_cached', isAr ? r.ar : r.en));
+                        if (dlState === 'done') {
+                          const label =
+                            riwayahId !== 'hafs'
+                              ? riwayahReciterOf(riwayahId, riwayahReciterId).ar
+                              : isAr
+                              ? recOf(reciterId).ar
+                              : recOf(reciterId).en;
+                          onToast(tt(lang, 'surah_cached', label));
                         } else {
                           onDownloadSurah(s.n);
                         }
@@ -490,7 +532,10 @@ export const IndexView: React.FC<IndexViewProps> = ({
                             {isAr ? `${toAr(y.s)}:${toAr(y.a)}` : `${y.s}:${y.a}`}
                           </div>
                           <div className="font-quran text-xl leading-[2] text-[var(--ink)] mt-1" dir="rtl" lang="ar">
-                            {snippet}…
+                            <TajweedText
+                              text={`${snippet}…`}
+                              enabled={tajweedEnabled}
+                            />
                           </div>
                         </button>
                         <button
@@ -544,7 +589,11 @@ export const IndexView: React.FC<IndexViewProps> = ({
                           {isAr ? `${toAr(y.s)}:${toAr(y.a)}` : `${y.s}:${y.a}`}
                         </div>
                         <div className="font-quran text-xl leading-[2.05] text-[var(--ink)] mt-1" dir="rtl" lang="ar">
-                          {y.x}
+                          <TajweedText
+                            text={y.x}
+                            taggedText={riwayahId === 'hafs' ? tajweedTexts?.[y.n - 1] : undefined}
+                            enabled={tajweedEnabled}
+                          />
                         </div>
                         {translation && !/[\u0600-\u06FF]/.test(searchQuery.trim()) && (
                           <div className="text-xs text-[var(--mute)] mt-1">{translation[idx]}</div>

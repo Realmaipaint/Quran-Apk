@@ -12,10 +12,17 @@ import {
   Info,
   Share2,
   Lock,
+  Languages,
+  Mic,
+  Sparkles,
+  Sun,
+  Award,
+  BookMarked,
 } from 'lucide-react';
 import type { Lang } from '../lib/types';
 import { tt } from '../lib/i18n';
 import { toAr } from '../lib/quranLib';
+import type { FeatureStudioId } from './FeatureStudios';
 
 export type SubPageId =
   | 'audio'
@@ -31,6 +38,9 @@ interface MoreViewProps {
   bookmarkCount: number;
   onBackHome: () => void;
   onOpenSub: (sub: SubPageId) => void;
+  onOpenRiwayat: () => void;
+  onOpenVoiceCorrector: () => void;
+  onOpenFeature: (id: FeatureStudioId) => void;
   onOpenBookmarks: () => void;
   onOpenAbout: () => void;
   onOpenPrivacy: () => void;
@@ -42,6 +52,9 @@ export const MoreView: React.FC<MoreViewProps> = ({
   bookmarkCount,
   onBackHome,
   onOpenSub,
+  onOpenRiwayat,
+  onOpenVoiceCorrector,
+  onOpenFeature,
   onOpenBookmarks,
   onOpenAbout,
   onOpenPrivacy,
@@ -56,6 +69,42 @@ export const MoreView: React.FC<MoreViewProps> = ({
     Icon: React.FC<{ className?: string }>;
     onClick: () => void;
   }> = [
+    {
+      key: 'riwayat',
+      label: isAr ? 'الروايات القرآنية (١٢ رواية كاملة)' : '12 Qur’an Riwayat (Audio & Text)',
+      Icon: Languages,
+      onClick: onOpenRiwayat,
+    },
+    {
+      key: 'voice',
+      label: isAr ? 'المُصحِّح الصوتي المباشر للتلاوة' : 'Live Voice Recitation Corrector',
+      Icon: Mic,
+      onClick: onOpenVoiceCorrector,
+    },
+    {
+      key: 'tajweed',
+      label: isAr ? 'دليل أحكام التجويد التفاعلي' : 'Interactive Tajweed Rules Guide',
+      Icon: Sparkles,
+      onClick: () => onOpenFeature('tajweed_guide'),
+    },
+    {
+      key: 'adhkar',
+      label: isAr ? 'أذكار الصباح والمساء وحصن المسلم' : 'Morning & Evening Adhkar',
+      Icon: Sun,
+      onClick: () => onOpenFeature('adhkar'),
+    },
+    {
+      key: 'hifz_quiz',
+      label: isAr ? 'اختبار الحفظ والمتشابهات' : 'Hifz & Mutashabihat Quiz',
+      Icon: Award,
+      onClick: () => onOpenFeature('hifz_quiz'),
+    },
+    {
+      key: 'tafsir',
+      label: isAr ? 'واحة التفسير الميسر والتدبر' : 'Tafsir & Meanings Explorer',
+      Icon: BookMarked,
+      onClick: () => onOpenFeature('tafsir_hub'),
+    },
     { key: 'audio', label: tt(lang, 'dl_audio_title'), Icon: Download, onClick: () => onOpenSub('audio') },
     {
       key: 'bmk',

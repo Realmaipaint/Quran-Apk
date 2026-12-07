@@ -5,6 +5,47 @@ export type AudioQuality = 'low' | 'high';
 export type TabId = 'home' | 'index' | 'qibla' | 'more';
 export type IndexTab = 'juz' | 'sura' | 'page' | 'hizb' | 'bm' | 'find';
 
+export type RiwayahId =
+  | 'hafs'
+  | 'warsh'
+  | 'qaloon'
+  | 'shubah'
+  | 'duri_amr'
+  | 'susi'
+  | 'bazzi'
+  | 'qunbul'
+  | 'khalaf'
+  | 'duri_kisai'
+  | 'ibn_dhakwan'
+  | 'yaqub';
+
+export interface RiwayahReciter {
+  id: string;
+  ar: string;
+  en: string;
+  server: string; // ends with /
+  timingReadId?: number;
+}
+
+export interface RiwayahInfo {
+  id: RiwayahId;
+  ar: string;
+  en: string;
+  imamAr: string;
+  imamEn: string;
+  summaryAr: string;
+  summaryEn: string;
+  fawazEdition?: string; // e.g. 'ara-quranwarsh'
+  defaultReciter: RiwayahReciter;
+  reciters: RiwayahReciter[];
+}
+
+export interface AyahTiming {
+  ayah: number;
+  start_time: number; // ms
+  end_time: number; // ms
+}
+
 export interface Surah {
   n: number;
   name: string;
@@ -45,6 +86,9 @@ export interface QuranData {
 export interface AppSettings {
   lang: Lang;
   reciter: string;
+  riwayah: RiwayahId;
+  riwayahReciterId: string;
+  tajweed: boolean;
   quality: AudioQuality;
   tr: TranslationCode;
   theme: ThemeMode;

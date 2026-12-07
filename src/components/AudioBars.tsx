@@ -1,8 +1,9 @@
 import React from 'react';
 import { Play, Pause, X } from 'lucide-react';
-import type { Ayah, DownloadJob, Lang, Surah } from '../lib/types';
+import type { Ayah, DownloadJob, Lang, RiwayahId, Surah } from '../lib/types';
 import { tt } from '../lib/i18n';
 import { recOf, shortArabicSurahName, toAr } from '../lib/quranLib';
+import { riwayahOf, riwayahReciterOf } from '../lib/riwayat';
 
 interface AudioBarsProps {
   lang: Lang;
@@ -12,6 +13,8 @@ interface AudioBarsProps {
   playingAyah: number;
   isPlaying: boolean;
   reciterId: string;
+  riwayahId?: RiwayahId;
+  riwayahReciterId?: string;
   ayahs: Ayah[];
   surahs: Surah[];
   onOpenMini: () => void;
@@ -28,6 +31,8 @@ export const AudioBars: React.FC<AudioBarsProps> = ({
   playingAyah,
   isPlaying,
   reciterId,
+  riwayahId = 'hafs',
+  riwayahReciterId,
   ayahs,
   surahs,
   onOpenMini,
@@ -39,6 +44,16 @@ export const AudioBars: React.FC<AudioBarsProps> = ({
   const y = playingAyah ? ayahs[playingAyah - 1] : null;
   const s = y ? surahs[y.s - 1] : null;
   const r = recOf(reciterId);
+  const rw = riwayahOf(riwayahId);
+  const rwRec = riwayahReciterOf(riwayahId, riwayahReciterId || '');
+  const reciterLabel =
+    riwayahId === 'hafs'
+      ? isAr
+        ? r.ar
+        : r.en
+      : isAr
+      ? `${rw.ar} · ${rwRec.ar}`
+      : `${rw.en} · ${rwRec.en}`;
 
   return (
     <>
@@ -80,7 +95,7 @@ export const AudioBars: React.FC<AudioBarsProps> = ({
             <div className="text-xs font-bold truncate">
               {isAr ? shortArabicSurahName(s.name) : s.en} · {isAr ? toAr(y.a) : y.a}
             </div>
-            <div className="text-[11px] opacity-85 truncate">{isAr ? r.ar : r.en}</div>
+            <div className="text-[11px] opacity-85 truncate">{reciterLabel}</div>
           </button>
           <button
             onClick={onTogglePlay}
