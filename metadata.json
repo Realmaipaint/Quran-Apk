@@ -1,0 +1,6 @@
+{
+  "name": "القرآن الكريم — Al-Qur'an",
+  "description": "تطبيق القرآن الكريم كاملاً بدون إنترنت مع خط المصحف العثماني، أسماء السور المزخرفة، تلاوة 10 قراء، القبلة، مواقيت الصلاة والتسبيح.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
