@@ -1,7 +1,7 @@
-const VERSION = 'v6';
+const VERSION = 'v7';
 const SHELL_CACHE = 'alquran-shell-' + VERSION;
 const FONT_CACHE = 'alquran-fonts-v2';
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo.svg', '/fonts/sura_names.woff2', '/fonts/UthmanicHafs1Ver18.woff2', '/icons/icon-192.png', '/icons/icon-512.png'];
+const SHELL = ['./', './index.html', './manifest.webmanifest', './logo.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL_CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -25,7 +25,7 @@ self.addEventListener('fetch', e => {
         const net = fetch(req).then(res => {
           if (res && res.ok) { const copy = res.clone(); caches.open(SHELL_CACHE).then(c => c.put(req, copy)); }
           return res;
-        }).catch(() => hit || caches.match('/index.html'));
+        }).catch(() => hit || caches.match('./index.html'));
         return hit || net;
       })
     );

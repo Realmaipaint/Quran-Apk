@@ -415,7 +415,7 @@ export function App() {
     setSplashBusy(true);
     setSplashRetry(false);
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
     try {

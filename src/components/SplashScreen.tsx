@@ -100,7 +100,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               />
             ))}
           </g>
-          <image className="lg-disc" href="/logo.svg" x="6" y="6" width="148" height="148" />
+          <image className="lg-disc" href="./logo.svg" x="6" y="6" width="148" height="148" />
           <g transform="translate(146 22)">
             <path className="spark sk1" d="M0-8L2.4-2.4 8 0 2.4 2.4 0 8-2.4 2.4-8 0-2.4-2.4Z" fill="#C69B2C" />
           </g>

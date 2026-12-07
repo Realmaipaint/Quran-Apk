@@ -85,7 +85,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           <div className="flex flex-col items-center">
             <img
-              src="/logo.svg"
+              src="./logo.svg"
               alt="القرآن الكريم"
               className="h-14 w-auto object-contain select-none"
             />

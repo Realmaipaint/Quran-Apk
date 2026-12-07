@@ -164,7 +164,7 @@ export const IndexView: React.FC<IndexViewProps> = ({
           </button>
 
           <img
-            src="/logo.svg"
+            src="./logo.svg"
             alt="القرآن الكريم"
             className="h-14 w-auto object-contain select-none"
           />
