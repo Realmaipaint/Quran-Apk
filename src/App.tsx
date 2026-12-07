@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import type {
   AppSettings,
   AyahTiming,
@@ -124,6 +126,52 @@ export function App() {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [voiceStartAyah, setVoiceStartAyah] = useState(1);
   const [activeFeature, setActiveFeature] = useState<FeatureStudioId>(null);
+
+  const navStackRef = useRef({
+    infoModal: 'none' as 'none' | 'about' | 'privacy',
+    riwayatOpen: false,
+    voiceOpen: false,
+    activeFeature: null as FeatureStudioId,
+    readerOpen: false,
+    activeSub: null as SubPageId,
+    activeTab: 'home' as TabId,
+  });
+  navStackRef.current = {
+    infoModal,
+    riwayatOpen,
+    voiceOpen,
+    activeFeature,
+    readerOpen,
+    activeSub,
+    activeTab,
+  };
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let handlePromise = CapApp.addListener('backButton', () => {
+      const st = navStackRef.current;
+      if (st.infoModal !== 'none') {
+        setInfoModal('none');
+      } else if (st.riwayatOpen) {
+        setRiwayatOpen(false);
+      } else if (st.voiceOpen) {
+        setVoiceOpen(false);
+      } else if (st.activeFeature !== null) {
+        setActiveFeature(null);
+      } else if (st.readerOpen) {
+        setReaderOpen(false);
+      } else if (st.activeSub !== null) {
+        setActiveSub(null);
+      } else if (st.activeTab !== 'home') {
+        setActiveTab('home');
+      } else {
+        CapApp.exitApp();
+      }
+    });
+    return () => {
+      handlePromise.then((h) => h.remove()).catch(() => {});
+    };
+  }, []);
 
   // Toast
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -700,7 +748,7 @@ export function App() {
     setSplashMsg(tt(settingsRef.current.lang, 'preparing'));
     setSplashBusy(true);
     setSplashRetry(false);
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 

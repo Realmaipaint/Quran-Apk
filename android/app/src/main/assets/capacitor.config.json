@@ -1,0 +1,12 @@
+{
+	"appId": "com.realmaipaint.quran",
+	"appName": "القرآن الكريم",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"allowMixedContent": true,
+		"backgroundColor": "#B5E8B8"
+	}
+}
