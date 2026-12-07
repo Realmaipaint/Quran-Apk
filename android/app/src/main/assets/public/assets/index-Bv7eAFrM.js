@@ -12002,7 +12002,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 	});
 };
 // node_modules/@capacitor/app/dist/esm/index.js
-var App$1 = registerPlugin("App", { web: () => __vitePreload(() => import("./web-CfX4QFIw.js").then((m) => new m.AppWeb()), [], import.meta.url) });
+var App$1 = registerPlugin("App", { web: () => __vitePreload(() => import("./web-DBA4kbI5.js").then((m) => new m.AppWeb()), [], import.meta.url) });
 // src/lib/quranLib.ts
 var R = Math.PI / 180;
 var KAABA = {
@@ -15100,6 +15100,30 @@ var Download = createLucideIcon("download", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var EyeOff = createLucideIcon("eye-off", [
+	["path", {
+		d: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49",
+		key: "ct8e1f"
+	}],
+	["path", {
+		d: "M14.084 14.158a3 3 0 0 1-4.242-4.242",
+		key: "151rxh"
+	}],
+	["path", {
+		d: "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143",
+		key: "13bj9a"
+	}],
+	["path", {
+		d: "m2 2 20 20",
+		key: "1ooewy"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Eye = createLucideIcon("eye", [["path", {
 	d: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
 	key: "1nclc0"
@@ -15505,6 +15529,19 @@ var Share2 = createLucideIcon("share-2", [
 		key: "1n3mei"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ShieldCheck = createLucideIcon("shield-check", [["path", {
+	d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+	key: "oel41y"
+}], ["path", {
+	d: "m9 12 2 2 4-4",
+	key: "dzmm74"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -19412,10 +19449,73 @@ var RiwayatSheet = ({ open, onClose, lang, surahs, ayahs, activeRiwayah, activeR
 };
 // src/components/VoiceRecitationCorrector.tsx
 /**
-* Normalizes Uthmani Qur'anic spelling quirks (e.g. dagger alif, waw al-asma) into standard spoken Arabic ASR forms.
+* Huruf Muqatta'at canonical spoken expansion so reciting "ألف لام ميم" matches "الم" accurately.
 */
-function normalizeForSpeechCompare(s) {
-	return normalizeArabic(s).replace(/[\u0610-\u061A\u06D6-\u06ED]/g, "").replace(/الرحمٰن|الرحمن/g, "الرحمن").replace(/صلو[ةه]/g, "صلاه").replace(/زكو[ةه]/g, "زكاه").replace(/حيو[ةه]/g, "حياه").replace(/سمو[ات]/g, "سماوات").replace(/اولئك|اولـئك/g, "اولئك").replace(/[^\u0621-\u064A\s]/g, "").trim();
+var MUQATTAAT_MAP = {
+	الم: ["الف لام ميم", "الم"],
+	المص: ["الف لام ميم صاد", "المص"],
+	الر: [
+		"الف لام را",
+		"الف لام راء",
+		"الر"
+	],
+	المر: [
+		"الف لام ميم را",
+		"الف لام ميم راء",
+		"المر"
+	],
+	كهيعص: ["كاف ها يا عين صاد", "كهيعص"],
+	طه: ["طا ها", "طه"],
+	طسم: ["طا سين ميم", "طسم"],
+	طس: ["طا سين", "طس"],
+	يس: ["يا سين", "يس"],
+	ص: ["صاد", "ص"],
+	حم: ["حا ميم", "حم"],
+	عسق: ["عين سين قاف", "عسق"],
+	ق: ["قاف", "ق"],
+	ن: ["نون", "ن"]
+};
+var ISTIADHA_WORDS = /* @__PURE__ */ new Set([
+	"اعوذ",
+	"بالله",
+	"من",
+	"الشيطان",
+	"الرجيم"
+]);
+var BASMALAH_WORDS = /* @__PURE__ */ new Set([
+	"بسم",
+	"الله",
+	"الرحمن",
+	"الرحمان",
+	"الرحيم"
+]);
+/**
+* Strips diacritics while optionally keeping dagger Alif (\u0670) so Quranic orthography rules match reliably.
+*/
+function stripHarakat(s, keepDaggerAlif) {
+	const re = keepDaggerAlif ? /[\u0610-\u061A\u064B-\u065F\u06D6-\u06ED\u0640\u08D3-\u08FF]/g : /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u08D3-\u08FF]/g;
+	return String(s).replace(re, "").replace(/[آأإٱء]/g, (ch) => ch === "ء" ? "" : "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/ؤ/g, "و").replace(/ئ/g, "ي").replace(keepDaggerAlif ? /[^\u0621-\u064A\u0670\s]/g : /[^\u0621-\u064A\s]/g, "").replace(/\s+/g, " ").trim();
+}
+/**
+* Maps common Quranic Uthmani spellings (after harakat stripping) into standard spoken Arabic forms.
+*/
+function expandUthmaniForm(cleanWithDagger) {
+	return cleanWithDagger.replace(/و\u0670/g, "وا").replace(/\u0670/g, "ا").replace(/صلو[ةه]/g, "صلاه").replace(/زكو[ةه]/g, "زكاه").replace(/حيو[ةه]/g, "حياه").replace(/غدو[ةه]/g, "غداه").replace(/نجو[ةه]/g, "نجاه").replace(/سموت|سموات/g, "سماوات").replace(/الرحمن/g, "الرحمان").replace(/علمين/g, "عالمين").replace(/اولئك|اولائك/g, "اولائك").replace(/ملئك/g, "ملائك").replace(/ابرهيم/g, "ابراهيم").replace(/اسمعيل/g, "اسماعيل").replace(/اسحق/g, "اسحاق").replace(/سليمن/g, "سليمان").replace(/هرون/g, "هارون").replace(/لقمن/g, "لقمان").replace(/عمرن/g, "عمران").replace(/شيطن/g, "شيطان").replace(/سبحن/g, "سبحان").replace(/سلطن/g, "سلطان").replace(/فرعن/g, "فرعون").replace(/القران|قران/g, (m) => m.startsWith("ال") ? "القران" : "قران").replace(/هؤلا|هولا/g, "هاؤلاء").replace(/ذلك/g, "ذالك").replace(/هذ[ها]/g, (m) => m === "هذا" ? "هاذا" : "هاذه").replace(/لكن/g, "لاكن").replace(/^اله$/g, "الاه").replace(/يايها/g, "يا ايها").replace(/\s+/g, " ").trim();
+}
+function getExpectedForms(rawWord) {
+	const expanded = expandUthmaniForm(stripHarakat(rawWord, true));
+	const skeletal = stripHarakat(rawWord, false);
+	const norm = normalizeArabic(rawWord).replace(/[^\u0621-\u064A\s]/g, "").trim();
+	const set = /* @__PURE__ */ new Set();
+	if (expanded) set.add(expanded);
+	if (skeletal) set.add(skeletal);
+	if (norm) set.add(norm);
+	if (expanded.length > 3 && (expanded.startsWith("و") || expanded.startsWith("ف"))) set.add(expanded.slice(1));
+	if (MUQATTAAT_MAP[skeletal]) for (const alt of MUQATTAAT_MAP[skeletal]) set.add(alt);
+	return Array.from(set);
+}
+function normalizeSpokenToken(s) {
+	return expandUthmaniForm(stripHarakat(normalizeArabic(s).replace(/[\u0610-\u061A\u06D6-\u06ED]/g, ""), false));
 }
 function levenshtein(a, b) {
 	const m = a.length;
@@ -19434,49 +19534,72 @@ function levenshtein(a, b) {
 	}
 	return dp[m];
 }
-function wordsMatch(expectedRaw, spokenRaw) {
-	const e = normalizeForSpeechCompare(expectedRaw);
-	const s = normalizeForSpeechCompare(spokenRaw);
-	if (!e || !s) return false;
-	if (e === s) return true;
-	if (e.length >= 3 && (s.includes(e) || e.includes(s))) return true;
-	const maxLen = Math.max(e.length, s.length);
-	return 1 - levenshtein(e, s) / maxLen >= .6;
+function matchSingleWord(expectedRaw, spokenRaw, strict) {
+	const spoken = normalizeSpokenToken(spokenRaw);
+	if (!spoken) return false;
+	const forms = getExpectedForms(expectedRaw);
+	const threshold = strict ? .76 : .62;
+	for (const form of forms) {
+		if (!form) continue;
+		if (form === spoken) return true;
+		if (form.length >= 3 && Math.abs(form.length - spoken.length) <= 2 && (spoken.includes(form) || form.includes(spoken))) return true;
+		const maxLen = Math.max(form.length, spoken.length);
+		if (1 - levenshtein(form, spoken) / maxLen >= threshold) return true;
+	}
+	return false;
 }
-var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAyahNum, tajweedTexts, riwayahId, onPlayCorrectionAyah, onStopCorrectionAudio, isAudioPlaying }) => {
+var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAyahNum, tajweedTexts, riwayahTexts, riwayahId, onPlayCorrectionAyah, onStopCorrectionAudio, isAudioPlaying }) => {
 	const isAr = lang === "ar";
 	const [selectedSurah, setSelectedSurah] = (0, import_react.useState)(() => ayahs[initialAyahNum - 1]?.s || 1);
 	const [currentAyahNum, setCurrentAyahNum] = (0, import_react.useState)(initialAyahNum || 1);
 	const [listening, setListening] = (0, import_react.useState)(false);
 	const [autoCorrectAudio, setAutoCorrectAudio] = (0, import_react.useState)(true);
+	const [hifzHideMode, setHifzHideMode] = (0, import_react.useState)(false);
+	const [strictMode, setStrictMode] = (0, import_react.useState)(false);
 	const [matchedWordCount, setMatchedWordCount] = (0, import_react.useState)(0);
 	const [mistakeWordIdx, setMistakeWordIdx] = (0, import_react.useState)(null);
 	const [lastSpoken, setLastSpoken] = (0, import_react.useState)("");
 	const [mistakes, setMistakes] = (0, import_react.useState)([]);
+	const [completedAyahsCount, setCompletedAyahsCount] = (0, import_react.useState)(0);
+	const [correctWordsTotal, setCorrectWordsTotal] = (0, import_react.useState)(0);
 	const [voiceLevel, setVoiceLevel] = (0, import_react.useState)(0);
+	const [speechActivePulse, setSpeechActivePulse] = (0, import_react.useState)(false);
 	const [statusNote, setStatusNote] = (0, import_react.useState)("");
 	const [speechSupported, setSpeechSupported] = (0, import_react.useState)(true);
+	const ayahObj = ayahs[currentAyahNum - 1] || ayahs[0];
+	const surahObj = surahs[ayahObj.s - 1];
+	const activeAyahText = (0, import_react.useMemo)(() => {
+		if (riwayahId !== "hafs" && riwayahTexts && riwayahTexts[ayahObj.n - 1]) return riwayahTexts[ayahObj.n - 1];
+		return ayahObj.x;
+	}, [
+		ayahObj.n,
+		ayahObj.x,
+		riwayahId,
+		riwayahTexts
+	]);
+	const expectedWords = (0, import_react.useMemo)(() => activeAyahText.trim().split(/\s+/).filter(Boolean), [activeAyahText]);
+	const matchedRef = (0, import_react.useRef)(0);
+	const ayahRef = (0, import_react.useRef)(ayahObj);
+	ayahRef.current = ayahObj;
+	const surahRef = (0, import_react.useRef)(surahObj);
+	surahRef.current = surahObj;
+	const expectedWordsRef = (0, import_react.useRef)(expectedWords);
+	expectedWordsRef.current = expectedWords;
+	const autoCorrectRef = (0, import_react.useRef)(autoCorrectAudio);
+	autoCorrectRef.current = autoCorrectAudio;
+	const strictRef = (0, import_react.useRef)(strictMode);
+	strictRef.current = strictMode;
 	const recognitionRef = (0, import_react.useRef)(null);
 	const streamRef = (0, import_react.useRef)(null);
 	const rafRef = (0, import_react.useRef)(null);
 	const audioCtxRef = (0, import_react.useRef)(null);
 	const pausedForCorrectionRef = (0, import_react.useRef)(false);
+	const pauseFallbackTimerRef = (0, import_react.useRef)(null);
 	const listeningRef = (0, import_react.useRef)(false);
-	const processedWordIndexRef = (0, import_react.useRef)(0);
-	(0, import_react.useEffect)(() => {
-		if (open) {
-			const a = ayahs[initialAyahNum - 1] || ayahs[0];
-			setSelectedSurah(a.s);
-			setCurrentAyahNum(a.n);
-			setMatchedWordCount(0);
-			setMistakeWordIdx(null);
-			setLastSpoken("");
-			setStatusNote("");
-		} else stopAllListening();
-	}, [open, initialAyahNum]);
-	const ayahObj = ayahs[currentAyahNum - 1] || ayahs[0];
-	const surahObj = surahs[ayahObj.s - 1];
-	const expectedWords = (0, import_react.useMemo)(() => ayahObj.x.trim().split(/\s+/), [ayahObj]);
+	const micConflictDisabledRef = (0, import_react.useRef)(false);
+	const consumedByResultRef = (0, import_react.useRef)({});
+	const advanceTimerRef = (0, import_react.useRef)(null);
+	const retryDelayRef = (0, import_react.useRef)(180);
 	const stopMeter = (0, import_react.useCallback)(() => {
 		if (rafRef.current) cancelAnimationFrame(rafRef.current);
 		rafRef.current = null;
@@ -19492,112 +19615,210 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 	}, []);
 	const stopAllListening = (0, import_react.useCallback)(() => {
 		listeningRef.current = false;
+		pausedForCorrectionRef.current = false;
+		if (pauseFallbackTimerRef.current) {
+			clearTimeout(pauseFallbackTimerRef.current);
+			pauseFallbackTimerRef.current = null;
+		}
+		if (advanceTimerRef.current) {
+			clearTimeout(advanceTimerRef.current);
+			advanceTimerRef.current = null;
+		}
 		setListening(false);
+		setSpeechActivePulse(false);
 		try {
 			recognitionRef.current?.stop();
 		} catch {}
 		recognitionRef.current = null;
 		stopMeter();
 	}, [stopMeter]);
+	(0, import_react.useEffect)(() => {
+		return () => {
+			stopAllListening();
+		};
+	}, [stopAllListening]);
+	(0, import_react.useEffect)(() => {
+		if (open) {
+			const a = ayahs[initialAyahNum - 1] || ayahs[0];
+			setSelectedSurah(a.s);
+			setCurrentAyahNum(a.n);
+			matchedRef.current = 0;
+			setMatchedWordCount(0);
+			setMistakeWordIdx(null);
+			setLastSpoken("");
+			setStatusNote("");
+			consumedByResultRef.current = {};
+		} else stopAllListening();
+	}, [open, initialAyahNum]);
+	const resetAyahProgress = (0, import_react.useCallback)((nextNum) => {
+		if (advanceTimerRef.current) {
+			clearTimeout(advanceTimerRef.current);
+			advanceTimerRef.current = null;
+		}
+		if (pauseFallbackTimerRef.current) {
+			clearTimeout(pauseFallbackTimerRef.current);
+			pauseFallbackTimerRef.current = null;
+		}
+		pausedForCorrectionRef.current = false;
+		matchedRef.current = 0;
+		consumedByResultRef.current = {};
+		setCurrentAyahNum(nextNum);
+		setSelectedSurah(ayahs[nextNum - 1]?.s || 1);
+		setMatchedWordCount(0);
+		setMistakeWordIdx(null);
+	}, [ayahs]);
+	const spawnRecognitionRef = (0, import_react.useRef)(() => {});
 	const triggerCorrection = (0, import_react.useCallback)((wordIdx, spoken) => {
-		const targetWord = expectedWords[wordIdx] || "";
-		const hint = analyzeArabicTajweed(targetWord).filter((s) => s.rule).map((s) => s.rule.ar).filter((v, i, a) => a.indexOf(v) === i).join(" • ");
+		const words = expectedWordsRef.current;
+		const curAy = ayahRef.current;
+		const curSu = surahRef.current;
+		const targetWord = words[wordIdx] || "";
+		const hint = analyzeArabicTajweed(targetWord).filter((s) => s.rule).map((s) => isAr ? s.rule.ar : s.rule.en).filter((v, i, a) => a.indexOf(v) === i).join(" • ");
 		setMistakeWordIdx(wordIdx);
 		setMistakes((prev) => [{
-			id: Date.now(),
-			ayahNum: ayahObj.n,
-			surahName: shortArabicSurahName(surahObj.name),
-			ayahInSurah: ayahObj.a,
+			id: Date.now() + Math.random(),
+			ayahNum: curAy.n,
+			surahName: shortArabicSurahName(curSu.name),
+			ayahInSurah: curAy.a,
+			wordIndex: wordIdx,
 			expectedWord: targetWord,
 			spokenWord: spoken,
 			tajweedHint: hint || void 0
-		}, ...prev.slice(0, 24)]);
-		if (autoCorrectAudio) {
+		}, ...prev.slice(0, 39)]);
+		if (autoCorrectRef.current) {
 			pausedForCorrectionRef.current = true;
 			try {
 				recognitionRef.current?.stop();
 			} catch {}
-			setStatusNote(isAr ? "تم اكتشاف خطأ! جاري تلاوة الآية الصحيحة للاستماع والتصحيح..." : "Mistake detected! Playing correct recitation...");
-			onPlayCorrectionAyah(ayahObj.n);
-		} else setStatusNote(isAr ? `خطأ في الكلمة «${targetWord}» — اضغط على "استماع للتصحيح" لسماع النطق الصحيح.` : `Error at "${targetWord}" — tap Hear Correction.`);
-	}, [
-		autoCorrectAudio,
-		ayahObj.a,
-		ayahObj.n,
-		expectedWords,
-		isAr,
-		onPlayCorrectionAyah,
-		surahObj.name
-	]);
+			setStatusNote(isAr ? `خطأ في «${targetWord}» — جاري تلاوة الآية للتصحيح...` : `Mistake at "${targetWord}" — playing correct ayah...`);
+			onPlayCorrectionAyah(curAy.n);
+			if (pauseFallbackTimerRef.current) clearTimeout(pauseFallbackTimerRef.current);
+			pauseFallbackTimerRef.current = window.setTimeout(() => {
+				if (pausedForCorrectionRef.current && listeningRef.current) {
+					pausedForCorrectionRef.current = false;
+					setStatusNote(isAr ? "أعد قراءة الكلمة الآن..." : "Recite the word again...");
+					spawnRecognitionRef.current();
+				}
+			}, 5500);
+		} else setStatusNote(isAr ? `خطأ في «${targetWord}» — أعد قراءتها أو اسمع التصحيح` : `Error at "${targetWord}" — retry or hear correction`);
+	}, [isAr, onPlayCorrectionAyah]);
 	const prevAudioPlayingRef = (0, import_react.useRef)(isAudioPlaying);
 	(0, import_react.useEffect)(() => {
+		if (isAudioPlaying && pauseFallbackTimerRef.current) {
+			clearTimeout(pauseFallbackTimerRef.current);
+			pauseFallbackTimerRef.current = null;
+		}
 		if (prevAudioPlayingRef.current && !isAudioPlaying && pausedForCorrectionRef.current) {
 			pausedForCorrectionRef.current = false;
-			if (listeningRef.current && recognitionRef.current) {
-				setStatusNote(isAr ? "أعد القراءة الآن، التطبيق يستمع لك..." : "Recite again now, listening...");
-				try {
-					recognitionRef.current.start();
-				} catch {}
+			if (listeningRef.current) {
+				setStatusNote(isAr ? "أعد قراءة الآية الآن، التطبيق يستمع لك..." : "Recite again now, listening...");
+				setTimeout(() => {
+					if (listeningRef.current && !pausedForCorrectionRef.current) spawnRecognitionRef.current();
+				}, 250);
 			}
 		}
 		prevAudioPlayingRef.current = isAudioPlaying;
 	}, [isAudioPlaying, isAr]);
-	const evaluateTranscript = (0, import_react.useCallback)((fullTranscript) => {
-		const spokenTokens = normalizeForSpeechCompare(fullTranscript).split(/\s+/).filter(Boolean);
-		if (!spokenTokens.length) return;
-		setLastSpoken(fullTranscript.trim());
-		let matched = matchedWordCount;
-		let i = processedWordIndexRef.current;
-		while (i < spokenTokens.length && matched < expectedWords.length) {
-			const spk = spokenTokens[i];
-			if (wordsMatch(expectedWords[matched], spk)) {
+	const processSpeechTokens = (0, import_react.useCallback)((tokens, startFromIndex, isFinalChunk, altTokensList = []) => {
+		let i = startFromIndex;
+		let matched = matchedRef.current;
+		const words = expectedWordsRef.current;
+		const strict = strictRef.current;
+		const matchesWithAlternatives = (expWord, tokIdx, primaryTok) => {
+			if (matchSingleWord(expWord, primaryTok, strict)) return true;
+			for (const altTokens of altTokensList) {
+				const altTok = altTokens[tokIdx];
+				if (altTok && matchSingleWord(expWord, altTok, strict)) return true;
+			}
+			return false;
+		};
+		while (i < tokens.length && matched < words.length) {
+			const spk = tokens[i];
+			const isLastInterim = !isFinalChunk && i === tokens.length - 1;
+			const exp = words[matched];
+			if (matched === 0 && ayahRef.current.n !== 1) {
+				if (ISTIADHA_WORDS.has(spk) && !matchSingleWord(exp, spk, false)) {
+					i++;
+					setStatusNote(isAr ? "تم التعرف على الاستعاذة — واصل تلاوة الآية..." : "Istiadha detected — continue ayah...");
+					continue;
+				}
+				if (ayahRef.current.a === 1 && ayahRef.current.s !== 1 && ayahRef.current.s !== 9 && BASMALAH_WORDS.has(spk) && !matchSingleWord(exp, spk, false)) {
+					i++;
+					setStatusNote(isAr ? "تم التعرف على البسملة — واصل تلاوة الآية..." : "Basmalah detected — continue ayah...");
+					continue;
+				}
+			}
+			const expSkeletal = stripHarakat(exp, false);
+			if (MUQATTAAT_MAP[expSkeletal] && i + 1 < tokens.length) {
+				let matchedMuq = false;
+				for (let span = Math.min(5, tokens.length - i); span >= 2; span--) {
+					const phrase = tokens.slice(i, i + span).join(" ");
+					if (MUQATTAAT_MAP[expSkeletal].includes(phrase)) {
+						matched++;
+						i += span;
+						setCorrectWordsTotal((c) => c + 1);
+						setMistakeWordIdx(null);
+						matchedMuq = true;
+						break;
+					}
+				}
+				if (matchedMuq) continue;
+			}
+			if (matchesWithAlternatives(exp, i, spk)) {
 				matched++;
 				i++;
+				setCorrectWordsTotal((c) => c + 1);
 				setMistakeWordIdx(null);
-				setStatusNote(isAr ? "قراءة ممتازة! واصل التلاوة..." : "Great recitation! Keep going...");
-			} else {
-				if (matched + 1 < expectedWords.length && wordsMatch(expectedWords[matched + 1], spk)) {
-					triggerCorrection(matched, spk);
-					processedWordIndexRef.current = spokenTokens.length;
-					setMatchedWordCount(matched);
-					return;
-				}
-				if (i < spokenTokens.length - 1 || spk.length >= 2) {
-					triggerCorrection(matched, spk);
-					processedWordIndexRef.current = spokenTokens.length;
-					setMatchedWordCount(matched);
-					return;
-				}
-				i++;
+				setStatusNote(isAr ? "قراءة صحيحة ✓ واصل التلاوة..." : "Correct ✓ Keep reciting...");
+				continue;
 			}
-		}
-		processedWordIndexRef.current = spokenTokens.length;
-		setMatchedWordCount(matched);
-		if (matched >= expectedWords.length) {
-			setStatusNote(isAr ? `أحسنت! أتممت الآية ${toAr(ayahObj.a)} بنجاح ✓ الانتقال للآية التالية...` : `Excellent! Completed Ayah ${ayahObj.a} ✓`);
-			if (ayahObj.n < 6236) setTimeout(() => {
-				setCurrentAyahNum(ayahObj.n + 1);
-				setSelectedSurah(ayahs[ayahObj.n]?.s || ayahObj.s);
-				setMatchedWordCount(0);
+			if (i + 1 < tokens.length && matchSingleWord(exp, tokens[i] + tokens[i + 1], strict)) {
+				matched++;
+				i += 2;
+				setCorrectWordsTotal((c) => c + 1);
 				setMistakeWordIdx(null);
-				processedWordIndexRef.current = 0;
-			}, 900);
+				continue;
+			}
+			if (matched + 1 < words.length && matchesWithAlternatives(exp + words[matched + 1], i, spk)) {
+				matched += 2;
+				i++;
+				setCorrectWordsTotal((c) => c + 2);
+				setMistakeWordIdx(null);
+				continue;
+			}
+			if (matched > 0 && matchesWithAlternatives(words[matched - 1], i, spk)) {
+				i++;
+				continue;
+			}
+			if (isLastInterim) break;
+			triggerCorrection(matched, spk);
+			return tokens.length;
 		}
+		matchedRef.current = matched;
+		setMatchedWordCount(matched);
+		if (matched >= words.length && words.length > 0 && !advanceTimerRef.current) {
+			const curAy = ayahRef.current;
+			setCompletedAyahsCount((c) => c + 1);
+			setStatusNote(isAr ? `ما شاء الله! أتممت الآية ${toAr(curAy.a)} بنجاح ✓` : `Excellent! Completed Ayah ${curAy.a} ✓`);
+			if (curAy.n < 6236) advanceTimerRef.current = window.setTimeout(() => {
+				advanceTimerRef.current = null;
+				resetAyahProgress(curAy.n + 1);
+			}, 700);
+		}
+		return i;
 	}, [
-		ayahObj.a,
-		ayahObj.n,
-		ayahObj.s,
-		ayahs,
-		expectedWords,
 		isAr,
-		matchedWordCount,
+		resetAyahProgress,
 		triggerCorrection
 	]);
-	const startListening = async () => {
-		const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-		if (!SpeechRec) setSpeechSupported(false);
+	const attachAudioMeter = (0, import_react.useCallback)(async () => {
+		if (micConflictDisabledRef.current || streamRef.current) return;
 		try {
-			const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+			const stream = await navigator.mediaDevices.getUserMedia({ audio: {
+				echoCancellation: true,
+				noiseSuppression: true,
+				autoGainControl: true
+			} });
 			streamRef.current = stream;
 			const ctx = new (window.AudioContext || window.webkitAudioContext)();
 			audioCtxRef.current = ctx;
@@ -19609,58 +19830,111 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 			const tick = () => {
 				analyser.getByteFrequencyData(data);
 				const avg = data.reduce((a, b) => a + b, 0) / data.length;
-				setVoiceLevel(Math.min(100, Math.round(avg / 140 * 100)));
+				setVoiceLevel(Math.min(100, Math.round(avg / 120 * 100)));
 				rafRef.current = requestAnimationFrame(tick);
 			};
 			tick();
-		} catch {
-			setStatusNote(isAr ? "يرجى السماح بالوصول إلى الميكروفون للاستماع لتلاوتك." : "Please allow microphone permission to listen to your recitation.");
-			return;
-		}
-		listeningRef.current = true;
-		setListening(true);
-		processedWordIndexRef.current = 0;
-		setMistakeWordIdx(null);
-		setStatusNote(isAr ? "جاري الاستماع لقراءتك الآن..." : "Listening to your recitation...");
-		if (!SpeechRec) return;
+		} catch {}
+	}, []);
+	const spawnRecognition = (0, import_react.useCallback)(() => {
+		const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+		if (!SpeechRec || !listeningRef.current) return;
+		try {
+			recognitionRef.current?.stop();
+		} catch {}
+		consumedByResultRef.current = {};
 		const rec = new SpeechRec();
 		rec.lang = "ar-SA";
 		rec.continuous = true;
 		rec.interimResults = true;
-		rec.maxAlternatives = 1;
+		rec.maxAlternatives = 3;
+		rec.onsoundstart = () => {
+			retryDelayRef.current = 180;
+			setSpeechActivePulse(true);
+		};
+		rec.onsoundend = () => setSpeechActivePulse(false);
 		rec.onresult = (event) => {
-			let combined = "";
-			for (let idx = event.resultIndex; idx < event.results.length; idx++) combined += " " + event.results[idx][0].transcript;
-			if (combined.trim()) evaluateTranscript(combined);
+			if (!listeningRef.current || pausedForCorrectionRef.current) return;
+			retryDelayRef.current = 180;
+			setSpeechActivePulse(true);
+			for (let rIdx = event.resultIndex; rIdx < event.results.length; rIdx++) {
+				const res = event.results[rIdx];
+				const transcript = (res?.[0]?.transcript || "").trim();
+				if (!transcript) continue;
+				setLastSpoken(transcript);
+				const tokens = normalizeSpokenToken(transcript).split(/\s+/).filter(Boolean);
+				if (!tokens.length) continue;
+				const altTokensList = [];
+				for (let a = 1; a < (res?.length || 0); a++) {
+					const altT = (res[a]?.transcript || "").trim();
+					if (altT) altTokensList.push(normalizeSpokenToken(altT).split(/\s+/).filter(Boolean));
+				}
+				const alreadyConsumed = Math.min(consumedByResultRef.current[rIdx] || 0, tokens.length);
+				const nextConsumed = processSpeechTokens(tokens, alreadyConsumed, !!res.isFinal, altTokensList);
+				consumedByResultRef.current[rIdx] = nextConsumed;
+				if (pausedForCorrectionRef.current || matchedRef.current >= expectedWordsRef.current.length) break;
+			}
 		};
 		rec.onerror = (ev) => {
-			if (ev?.error === "not-allowed") {
+			const err = ev?.error;
+			if (err === "not-allowed" || err === "service-not-allowed") {
 				stopAllListening();
 				setStatusNote(isAr ? "تم رفض إذن الميكروفون." : "Microphone permission denied.");
+			} else if (err === "audio-capture") {
+				micConflictDisabledRef.current = true;
+				stopMeter();
+			} else if (err === "network") {
+				retryDelayRef.current = Math.min(2500, retryDelayRef.current * 2);
+				setStatusNote(isAr ? "ضعف الاتصال بخدمة الصوت، جاري إعادة المحاولة..." : "Voice service network hiccup, retrying...");
 			}
 		};
 		rec.onend = () => {
+			setSpeechActivePulse(false);
 			if (listeningRef.current && !pausedForCorrectionRef.current) {
-				processedWordIndexRef.current = 0;
-				try {
-					rec.start();
-				} catch {}
+				const delay = retryDelayRef.current;
+				setTimeout(() => {
+					if (listeningRef.current && !pausedForCorrectionRef.current) spawnRecognition();
+				}, delay);
 			}
 		};
 		recognitionRef.current = rec;
 		try {
 			rec.start();
 		} catch {}
+	}, [
+		isAr,
+		processSpeechTokens,
+		stopAllListening,
+		stopMeter
+	]);
+	spawnRecognitionRef.current = spawnRecognition;
+	const startListening = async () => {
+		const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+		if (!SpeechRec) setSpeechSupported(false);
+		try {
+			await attachAudioMeter();
+		} catch {}
+		listeningRef.current = true;
+		pausedForCorrectionRef.current = false;
+		consumedByResultRef.current = {};
+		retryDelayRef.current = 180;
+		setListening(true);
+		setMistakeWordIdx(null);
+		setStatusNote(isAr ? "المُصحِّح نشط — تفضل بالتلاوة الآن..." : "Corrector active — recite now...");
+		if (SpeechRec) spawnRecognition();
+		else setStatusNote(isAr ? "جهازك لا يدعم التعرف التلقائي المدمج — اضغط على أي كلمة أثناء القراءة لاختبار التسميع وسماع التصحيح." : "Built-in ASR unavailable here — tap words while reciting to test and hear correction.");
 	};
 	if (!open) return null;
 	const currentRiwayah = riwayahOf(riwayahId);
 	const currentSurahObj = surahs[selectedSurah - 1];
 	const ayahIndexStart = currentSurahObj.start;
 	const ayahIndexEnd = currentSurahObj.start + currentSurahObj.count - 1;
+	const totalAttempts = correctWordsTotal + mistakes.length;
+	const accuracyPct = totalAttempts > 0 ? Math.round(correctWordsTotal / totalAttempts * 100) : 100;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "fixed inset-0 z-[75] bg-[var(--tint)] flex flex-col",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("header", {
-			className: "mint-header px-4 pb-4",
+			className: "mint-header px-4 pb-4 shrink-0",
 			style: { paddingTop: "calc(var(--safe-t) + 10px)" },
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "max-w-3xl mx-auto flex items-center justify-between gap-2",
@@ -19679,7 +19953,7 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 						className: "text-center",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
 							className: "text-base font-bold text-[var(--green2)] flex items-center justify-center gap-1.5",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isAr ? "المُصحِّح الصوتي المباشر" : "Live Voice Corrector" })]
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isAr ? "المُصحِّح الصوتي الذكي المباشر" : "Smart Live Voice Corrector" })]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "text-[11px] text-[var(--green2)]/80",
 							children: isAr ? `الرواية: ${currentRiwayah.ar}` : currentRiwayah.en
@@ -19687,13 +19961,11 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						onClick: () => {
-							setMatchedWordCount(0);
-							setMistakeWordIdx(null);
+							resetAyahProgress(ayahObj.n);
 							setLastSpoken("");
-							processedWordIndexRef.current = 0;
 							setStatusNote("");
 						},
-						title: isAr ? "إعادة البدء" : "Reset",
+						title: isAr ? "إعادة الآية" : "Reset",
 						className: "w-11 h-11 rounded-full flex items-center justify-center text-[var(--green2)] hover:bg-white/40 transition-colors",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "w-5 h-5" })
 					})
@@ -19702,19 +19974,50 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "flex-1 overflow-y-auto clean-scroll bg-[var(--bg)] rounded-t-[28px] -mt-2 px-4 pt-4 pb-10",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "max-w-3xl mx-auto space-y-4",
+				className: "max-w-3xl mx-auto space-y-3.5",
 				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "grid grid-cols-3 gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "surah-card rounded-2xl px-3 py-2 text-center",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "text-[10.5px] text-[var(--mute)] flex items-center justify-center gap-1",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldCheck, { className: "w-3.5 h-3.5 text-[var(--green)]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isAr ? "الدقة" : "Accuracy" })]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "text-sm font-bold text-[var(--green2)] tabular-nums mt-0.5",
+									children: isAr ? `${toAr(accuracyPct)}٪` : `${accuracyPct}%`
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "surah-card rounded-2xl px-3 py-2 text-center",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "text-[10.5px] text-[var(--mute)] flex items-center justify-center gap-1",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Award, { className: "w-3.5 h-3.5 text-[var(--gold)]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isAr ? "الآيات المكتملة" : "Completed" })]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "text-sm font-bold text-[var(--green2)] tabular-nums mt-0.5",
+									children: isAr ? toAr(completedAyahsCount) : completedAyahsCount
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "surah-card rounded-2xl px-3 py-2 text-center",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "text-[10.5px] text-[var(--mute)] flex items-center justify-center gap-1",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TriangleAlert, { className: "w-3.5 h-3.5 text-red-500" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isAr ? "التنبيهات" : "Mistakes" })]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "text-sm font-bold text-[var(--ink)] tabular-nums mt-0.5",
+									children: isAr ? toAr(mistakes.length) : mistakes.length
+								})]
+							})
+						]
+					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "grid grid-cols-2 gap-2.5",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
 							value: selectedSurah,
 							onChange: (e) => {
 								const sn = Number(e.target.value);
-								setSelectedSurah(sn);
-								setCurrentAyahNum(surahs[sn - 1].start);
-								setMatchedWordCount(0);
-								setMistakeWordIdx(null);
-								processedWordIndexRef.current = 0;
+								resetAyahProgress(surahs[sn - 1].start);
 							},
 							className: "min-h-[42px] px-3 rounded-2xl border border-[var(--line)] bg-[var(--card)] text-xs font-bold text-[var(--ink)]",
 							children: surahs.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
@@ -19726,12 +20029,7 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									onClick: () => {
-										if (currentAyahNum > ayahIndexStart) {
-											setCurrentAyahNum(currentAyahNum - 1);
-											setMatchedWordCount(0);
-											setMistakeWordIdx(null);
-											processedWordIndexRef.current = 0;
-										}
+										if (currentAyahNum > ayahIndexStart) resetAyahProgress(currentAyahNum - 1);
 									},
 									disabled: currentAyahNum <= ayahIndexStart,
 									className: "w-10 h-[42px] rounded-xl border border-[var(--line)] bg-[var(--card)] flex items-center justify-center disabled:opacity-40",
@@ -19743,12 +20041,7 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									onClick: () => {
-										if (currentAyahNum < ayahIndexEnd) {
-											setCurrentAyahNum(currentAyahNum + 1);
-											setMatchedWordCount(0);
-											setMistakeWordIdx(null);
-											processedWordIndexRef.current = 0;
-										}
+										if (currentAyahNum < ayahIndexEnd) resetAyahProgress(currentAyahNum + 1);
 									},
 									disabled: currentAyahNum >= ayahIndexEnd,
 									className: "w-10 h-[42px] rounded-xl border border-[var(--line)] bg-[var(--card)] flex items-center justify-center disabled:opacity-40",
@@ -19758,14 +20051,33 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center gap-2 flex-wrap",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							onClick: () => setHifzHideMode((v) => !v),
+							className: `min-h-[34px] px-3 rounded-full text-xs font-bold border flex items-center gap-1.5 transition-colors ${hifzHideMode ? "bg-[var(--green)] text-[var(--on-green)] border-transparent" : "bg-[var(--card)] text-[var(--green2)] border-[var(--line)]"}`,
+							children: [hifzHideMode ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, { className: "w-3.5 h-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isAr ? "وضع التسميع الغيبي (إخفاء الآية)" : "Blind Hifz Mode" })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							onClick: () => setStrictMode((v) => !v),
+							className: `min-h-[34px] px-3 rounded-full text-xs font-bold border flex items-center gap-1.5 transition-colors ${strictMode ? "bg-[var(--gold)] text-white border-transparent" : "bg-[var(--card)] text-[var(--ink)] border-[var(--line)]"}`,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldCheck, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: strictMode ? isAr ? "دقة التدقيق: صارم" : "Mode: Strict" : isAr ? "دقة التدقيق: متوازن" : "Mode: Balanced" })]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "mushaf-page p-5",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center justify-between text-[11px] text-[var(--mute)] mb-3",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isAr ? "اقرأ الآية بصوت مسموع — يتم تتبع الكلمات تلقائياً" : "Recite aloud — words trace live" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "font-bold text-[var(--green)]",
+								className: "flex items-center justify-between text-[11px] text-[var(--mute)] mb-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: hifzHideMode ? isAr ? "اقرأ غيباً — ستظهر كل كلمة صحيحة فوراً" : "Recite from memory — correct words reveal live" : isAr ? "اقرأ الآية بصوت مسموع — تتبع حي كلمة بكلمة" : "Recite aloud — live word-by-word tracing" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "font-bold text-[var(--green)] tabular-nums",
 									children: isAr ? `${toAr(matchedWordCount)} / ${toAr(expectedWords.length)} كلمة` : `${matchedWordCount}/${expectedWords.length}`
 								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "h-1.5 rounded-full bg-[var(--mint)] overflow-hidden mb-3",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "h-full bg-[var(--green)] transition-all duration-200 rounded-full",
+									style: { width: `${expectedWords.length ? Math.min(100, Math.round(matchedWordCount / expectedWords.length * 100)) : 0}%` }
+								})
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "font-quran text-[28px] sm:text-[32px] leading-[2.3] text-center",
@@ -19775,13 +20087,22 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 									const isDone = idx < matchedWordCount;
 									const isErr = idx === mistakeWordIdx;
 									const isNext = idx === matchedWordCount && mistakeWordIdx === null;
+									const isBlurred = hifzHideMode && !isDone && !isErr;
 									return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 										type: "button",
 										onClick: () => {
-											if (isErr || !speechSupported) triggerCorrection(idx, isAr ? "(اختبار كلمة)" : "(Word test)");
-											else setMatchedWordCount(idx + 1);
+											if (isErr || !speechSupported) triggerCorrection(idx, isAr ? "(مراجعة كلمة)" : "(Word review)");
+											else if (isDone) {
+												matchedRef.current = idx;
+												setMatchedWordCount(idx);
+												setMistakeWordIdx(null);
+											} else {
+												matchedRef.current = idx + 1;
+												setMatchedWordCount(idx + 1);
+												setCorrectWordsTotal((c) => c + 1);
+											}
 										},
-										className: `inline-block px-1.5 py-0.5 rounded-lg transition-all cursor-pointer ${isErr ? "bg-red-100 text-red-700 ring-2 ring-red-500 font-bold" : isDone ? "bg-[var(--hl)] text-[var(--green2)]" : isNext ? "border-b-2 border-[var(--gold)] bg-[var(--mint)]/45" : "text-[var(--ink)]"}`,
+										className: `inline-block px-1.5 py-0.5 rounded-lg transition-all cursor-pointer ${isErr ? "bg-red-100 text-red-700 ring-2 ring-red-500 font-bold" : isDone ? "bg-[var(--hl)] text-[var(--green2)]" : isNext ? "border-b-2 border-[var(--gold)] bg-[var(--mint)]/45" : "text-[var(--ink)]"} ${isBlurred ? "blur-[6px] select-none opacity-65" : ""}`,
 										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TajweedText, {
 											text: word,
 											enabled: true
@@ -19792,7 +20113,7 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 									children: toAr(ayahObj.a)
 								})]
 							}),
-							tajweedTexts && tajweedTexts[ayahObj.n - 1] && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							!hifzHideMode && riwayahId === "hafs" && tajweedTexts && tajweedTexts[ayahObj.n - 1] && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "mt-3 pt-3 border-t border-[var(--paper-line)] text-center",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "text-[11px] font-semibold text-[var(--mute)] mb-1 flex items-center justify-center gap-1",
@@ -19861,7 +20182,7 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 								className: "relative",
 								children: [listening && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "absolute inset-0 rounded-full bg-[var(--green)]/25 transition-transform duration-100 pointer-events-none",
-									style: { transform: `scale(${1 + voiceLevel / 100 * .55})` }
+									style: { transform: `scale(${1 + (voiceLevel > 0 ? voiceLevel : speechActivePulse ? 65 : 15) / 100 * .55})` }
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									onClick: listening ? stopAllListening : startListening,
 									className: `relative z-10 w-16 h-16 rounded-full flex items-center justify-center shadow-lg transition-all active:scale-95 ${listening ? "bg-red-600 text-white" : "bg-[var(--green)] text-[var(--on-green)]"}`,
@@ -19900,7 +20221,7 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 							}),
 							!speechSupported && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 								className: "text-[11px] text-[var(--mute)]",
-								children: isAr ? "ملاحظة: التعرف الصوتي التلقائي يعمل أفضل في متصفح Chrome. يمكنك أيضاً الضغط على أي كلمة للاختبار وسماع تصحيح القارئ." : "Live speech recognition works best in Chrome/Edge. You can also tap any word to practice and hear correction."
+								children: isAr ? "ملاحظة: التعرف الصوتي التلقائي يعمل أفضل في متصفح Chrome/Android. يمكنك أيضاً الضغط على أي كلمة للاختبار وسماع تصحيح القارئ." : "Live speech recognition works best in Chrome/Android. You can also tap any word to practice and hear correction."
 							})
 						]
 					}),
@@ -19923,8 +20244,9 @@ var VoiceRecitationCorrector = ({ open, onClose, lang, surahs, ayahs, initialAya
 							className: "space-y-2 max-h-56 overflow-y-auto clean-scroll",
 							children: mistakes.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "rounded-xl bg-[var(--card2)] px-3 py-2 flex items-center justify-between gap-2 text-xs",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									onClick: () => resetAyahProgress(m.ayahNum),
+									className: "min-w-0 text-start flex-1",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "font-bold text-[var(--green2)]",
 										children: [
@@ -21667,6 +21989,7 @@ function App() {
 				ayahs: quran.ayahs,
 				initialAyahNum: voiceStartAyah,
 				tajweedTexts,
+				riwayahTexts,
 				riwayahId: settings.riwayah,
 				onPlayCorrectionAyah: (ay) => playFrom(ay, ay),
 				onStopCorrectionAudio: stopPlay,

@@ -1853,6 +1853,10 @@
     color: var(--on-green);
   }
 
+  .text-red-500 {
+    color: var(--color-red-500);
+  }
+
   .text-red-600 {
     color: var(--color-red-600);
   }
@@ -1884,6 +1888,10 @@
 
   .opacity-0 {
     opacity: 0;
+  }
+
+  .opacity-65 {
+    opacity: .65;
   }
 
   .opacity-75 {
@@ -1941,6 +1949,11 @@
 
   .outline-\[var\(--gold\)\] {
     outline-color: var(--gold);
+  }
+
+  .blur-\[6px\] {
+    --tw-blur: blur(6px);
+    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
   }
 
   .sepia {

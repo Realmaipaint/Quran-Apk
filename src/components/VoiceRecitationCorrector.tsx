@@ -10,6 +10,10 @@ import {
   RotateCcw,
   Sparkles,
   BookOpen,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  Award,
 } from 'lucide-react';
 import type { Ayah, Lang, RiwayahId, Surah } from '../lib/types';
 import { normalizeArabic, shortArabicSurahName, toAr } from '../lib/quranLib';
@@ -21,6 +25,7 @@ interface MistakeEntry {
   ayahNum: number;
   surahName: string;
   ayahInSurah: number;
+  wordIndex: number;
   expectedWord: string;
   spokenWord: string;
   tajweedHint?: string;
@@ -34,6 +39,7 @@ interface VoiceRecitationCorrectorProps {
   ayahs: Ayah[];
   initialAyahNum: number;
   tajweedTexts: string[] | null;
+  riwayahTexts?: string[] | null;
   riwayahId: RiwayahId;
   onPlayCorrectionAyah: (ayahNum: number) => void;
   onStopCorrectionAudio: () => void;
@@ -41,19 +47,113 @@ interface VoiceRecitationCorrectorProps {
 }
 
 /**
- * Normalizes Uthmani Qur'anic spelling quirks (e.g. dagger alif, waw al-asma) into standard spoken Arabic ASR forms.
+ * Huruf Muqatta'at canonical spoken expansion so reciting "ألف لام ميم" matches "الم" accurately.
  */
-function normalizeForSpeechCompare(s: string): string {
-  return normalizeArabic(s)
-    .replace(/[\u0610-\u061A\u06D6-\u06ED]/g, '')
-    .replace(/الرحمٰن|الرحمن/g, 'الرحمن')
+const MUQATTAAT_MAP: Record<string, string[]> = {
+  الم: ['الف لام ميم', 'الم'],
+  المص: ['الف لام ميم صاد', 'المص'],
+  الر: ['الف لام را', 'الف لام راء', 'الر'],
+  المر: ['الف لام ميم را', 'الف لام ميم راء', 'المر'],
+  كهيعص: ['كاف ها يا عين صاد', 'كهيعص'],
+  طه: ['طا ها', 'طه'],
+  طسم: ['طا سين ميم', 'طسم'],
+  طس: ['طا سين', 'طس'],
+  يس: ['يا سين', 'يس'],
+  ص: ['صاد', 'ص'],
+  حم: ['حا ميم', 'حم'],
+  عسق: ['عين سين قاف', 'عسق'],
+  ق: ['قاف', 'ق'],
+  ن: ['نون', 'ن'],
+};
+
+const ISTIADHA_WORDS = new Set(['اعوذ', 'بالله', 'من', 'الشيطان', 'الرجيم']);
+const BASMALAH_WORDS = new Set(['بسم', 'الله', 'الرحمن', 'الرحمان', 'الرحيم']);
+
+/**
+ * Strips diacritics while optionally keeping dagger Alif (\u0670) so Quranic orthography rules match reliably.
+ */
+function stripHarakat(s: string, keepDaggerAlif: boolean): string {
+  const re = keepDaggerAlif
+    ? /[\u0610-\u061A\u064B-\u065F\u06D6-\u06ED\u0640\u08D3-\u08FF]/g
+    : /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u08D3-\u08FF]/g;
+  return String(s)
+    .replace(re, '')
+    .replace(/[آأإٱء]/g, (ch) => (ch === 'ء' ? '' : 'ا'))
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(keepDaggerAlif ? /[^\u0621-\u064A\u0670\s]/g : /[^\u0621-\u064A\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Maps common Quranic Uthmani spellings (after harakat stripping) into standard spoken Arabic forms.
+ */
+function expandUthmaniForm(cleanWithDagger: string): string {
+  return cleanWithDagger
+    .replace(/و\u0670/g, 'وا')
+    .replace(/\u0670/g, 'ا')
     .replace(/صلو[ةه]/g, 'صلاه')
     .replace(/زكو[ةه]/g, 'زكاه')
     .replace(/حيو[ةه]/g, 'حياه')
-    .replace(/سمو[ات]/g, 'سماوات')
-    .replace(/اولئك|اولـئك/g, 'اولئك')
-    .replace(/[^\u0621-\u064A\s]/g, '')
+    .replace(/غدو[ةه]/g, 'غداه')
+    .replace(/نجو[ةه]/g, 'نجاه')
+    .replace(/سموت|سموات/g, 'سماوات')
+    .replace(/الرحمن/g, 'الرحمان')
+    .replace(/علمين/g, 'عالمين')
+    .replace(/اولئك|اولائك/g, 'اولائك')
+    .replace(/ملئك/g, 'ملائك')
+    .replace(/ابرهيم/g, 'ابراهيم')
+    .replace(/اسمعيل/g, 'اسماعيل')
+    .replace(/اسحق/g, 'اسحاق')
+    .replace(/سليمن/g, 'سليمان')
+    .replace(/هرون/g, 'هارون')
+    .replace(/لقمن/g, 'لقمان')
+    .replace(/عمرن/g, 'عمران')
+    .replace(/شيطن/g, 'شيطان')
+    .replace(/سبحن/g, 'سبحان')
+    .replace(/سلطن/g, 'سلطان')
+    .replace(/فرعن/g, 'فرعون')
+    .replace(/القران|قران/g, (m) => (m.startsWith('ال') ? 'القران' : 'قران'))
+    .replace(/هؤلا|هولا/g, 'هاؤلاء')
+    .replace(/ذلك/g, 'ذالك')
+    .replace(/هذ[ها]/g, (m) => (m === 'هذا' ? 'هاذا' : 'هاذه'))
+    .replace(/لكن/g, 'لاكن')
+    .replace(/^اله$/g, 'الاه')
+    .replace(/يايها/g, 'يا ايها')
+    .replace(/\s+/g, ' ')
     .trim();
+}
+
+function getExpectedForms(rawWord: string): string[] {
+  const daggerClean = stripHarakat(rawWord, true);
+  const expanded = expandUthmaniForm(daggerClean);
+  const skeletal = stripHarakat(rawWord, false);
+  const norm = normalizeArabic(rawWord).replace(/[^\u0621-\u064A\s]/g, '').trim();
+
+  const set = new Set<string>();
+  if (expanded) set.add(expanded);
+  if (skeletal) set.add(skeletal);
+  if (norm) set.add(norm);
+  // Also strip leading waw/fa if user breathed between conjunction and word
+  if (expanded.length > 3 && (expanded.startsWith('و') || expanded.startsWith('ف'))) {
+    set.add(expanded.slice(1));
+  }
+  if (MUQATTAAT_MAP[skeletal]) {
+    for (const alt of MUQATTAAT_MAP[skeletal]) set.add(alt);
+  }
+  return Array.from(set);
+}
+
+function normalizeSpokenToken(s: string): string {
+  return expandUthmaniForm(
+    stripHarakat(
+      normalizeArabic(s).replace(/[\u0610-\u061A\u06D6-\u06ED]/g, ''),
+      false
+    )
+  );
 }
 
 function levenshtein(a: string, b: string): number {
@@ -74,15 +174,28 @@ function levenshtein(a: string, b: string): number {
   return dp[m];
 }
 
-function wordsMatch(expectedRaw: string, spokenRaw: string): boolean {
-  const e = normalizeForSpeechCompare(expectedRaw);
-  const s = normalizeForSpeechCompare(spokenRaw);
-  if (!e || !s) return false;
-  if (e === s) return true;
-  if (e.length >= 3 && (s.includes(e) || e.includes(s))) return true;
-  const maxLen = Math.max(e.length, s.length);
-  const dist = levenshtein(e, s);
-  return 1 - dist / maxLen >= 0.6;
+function matchSingleWord(expectedRaw: string, spokenRaw: string, strict: boolean): boolean {
+  const spoken = normalizeSpokenToken(spokenRaw);
+  if (!spoken) return false;
+  const forms = getExpectedForms(expectedRaw);
+  const threshold = strict ? 0.76 : 0.62;
+
+  for (const form of forms) {
+    if (!form) continue;
+    if (form === spoken) return true;
+    // Allow close length substring match (e.g. ASR drops a trailing vowel/aleph)
+    if (
+      form.length >= 3 &&
+      Math.abs(form.length - spoken.length) <= 2 &&
+      (spoken.includes(form) || form.includes(spoken))
+    ) {
+      return true;
+    }
+    const maxLen = Math.max(form.length, spoken.length);
+    const dist = levenshtein(form, spoken);
+    if (1 - dist / maxLen >= threshold) return true;
+  }
+  return false;
 }
 
 export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> = ({
@@ -93,6 +206,7 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
   ayahs,
   initialAyahNum,
   tajweedTexts,
+  riwayahTexts,
   riwayahId,
   onPlayCorrectionAyah,
   onStopCorrectionAudio,
@@ -103,40 +217,57 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
   const [currentAyahNum, setCurrentAyahNum] = useState<number>(initialAyahNum || 1);
   const [listening, setListening] = useState(false);
   const [autoCorrectAudio, setAutoCorrectAudio] = useState(true);
+  const [hifzHideMode, setHifzHideMode] = useState(false);
+  const [strictMode, setStrictMode] = useState(false);
   const [matchedWordCount, setMatchedWordCount] = useState(0);
   const [mistakeWordIdx, setMistakeWordIdx] = useState<number | null>(null);
   const [lastSpoken, setLastSpoken] = useState('');
   const [mistakes, setMistakes] = useState<MistakeEntry[]>([]);
+  const [completedAyahsCount, setCompletedAyahsCount] = useState(0);
+  const [correctWordsTotal, setCorrectWordsTotal] = useState(0);
   const [voiceLevel, setVoiceLevel] = useState(0);
+  const [speechActivePulse, setSpeechActivePulse] = useState(false);
   const [statusNote, setStatusNote] = useState('');
   const [speechSupported, setSpeechSupported] = useState(true);
+
+  const ayahObj = ayahs[currentAyahNum - 1] || ayahs[0];
+  const surahObj = surahs[ayahObj.s - 1];
+  const activeAyahText = useMemo(() => {
+    if (riwayahId !== 'hafs' && riwayahTexts && riwayahTexts[ayahObj.n - 1]) {
+      return riwayahTexts[ayahObj.n - 1];
+    }
+    return ayahObj.x;
+  }, [ayahObj.n, ayahObj.x, riwayahId, riwayahTexts]);
+
+  const expectedWords = useMemo(
+    () => activeAyahText.trim().split(/\s+/).filter(Boolean),
+    [activeAyahText]
+  );
+
+  // Live synchronous refs so SpeechRecognition callbacks NEVER use stale closures
+  const matchedRef = useRef(0);
+  const ayahRef = useRef(ayahObj);
+  ayahRef.current = ayahObj;
+  const surahRef = useRef(surahObj);
+  surahRef.current = surahObj;
+  const expectedWordsRef = useRef(expectedWords);
+  expectedWordsRef.current = expectedWords;
+  const autoCorrectRef = useRef(autoCorrectAudio);
+  autoCorrectRef.current = autoCorrectAudio;
+  const strictRef = useRef(strictMode);
+  strictRef.current = strictMode;
 
   const recognitionRef = useRef<any>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const pausedForCorrectionRef = useRef(false);
+  const pauseFallbackTimerRef = useRef<number | null>(null);
   const listeningRef = useRef(false);
-  const processedWordIndexRef = useRef(0);
-
-  useEffect(() => {
-    if (open) {
-      const a = ayahs[initialAyahNum - 1] || ayahs[0];
-      setSelectedSurah(a.s);
-      setCurrentAyahNum(a.n);
-      setMatchedWordCount(0);
-      setMistakeWordIdx(null);
-      setLastSpoken('');
-      setStatusNote('');
-    } else {
-      stopAllListening();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialAyahNum]);
-
-  const ayahObj = ayahs[currentAyahNum - 1] || ayahs[0];
-  const surahObj = surahs[ayahObj.s - 1];
-  const expectedWords = useMemo(() => ayahObj.x.trim().split(/\s+/), [ayahObj]);
+  const micConflictDisabledRef = useRef(false);
+  const consumedByResultRef = useRef<Record<number, number>>({});
+  const advanceTimerRef = useRef<number | null>(null);
+  const retryDelayRef = useRef(180);
 
   const stopMeter = useCallback(() => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -154,7 +285,17 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
 
   const stopAllListening = useCallback(() => {
     listeningRef.current = false;
+    pausedForCorrectionRef.current = false;
+    if (pauseFallbackTimerRef.current) {
+      clearTimeout(pauseFallbackTimerRef.current);
+      pauseFallbackTimerRef.current = null;
+    }
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
     setListening(false);
+    setSpeechActivePulse(false);
     try {
       recognitionRef.current?.stop();
     } catch {
@@ -164,28 +305,78 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
     stopMeter();
   }, [stopMeter]);
 
-  // Trigger audio correction and auto-resume after reciter finishes
+  // Ensure mic & timers clean up on unmount as well
+  useEffect(() => {
+    return () => {
+      stopAllListening();
+    };
+  }, [stopAllListening]);
+
+  useEffect(() => {
+    if (open) {
+      const a = ayahs[initialAyahNum - 1] || ayahs[0];
+      setSelectedSurah(a.s);
+      setCurrentAyahNum(a.n);
+      matchedRef.current = 0;
+      setMatchedWordCount(0);
+      setMistakeWordIdx(null);
+      setLastSpoken('');
+      setStatusNote('');
+      consumedByResultRef.current = {};
+    } else {
+      stopAllListening();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialAyahNum]);
+
+  const resetAyahProgress = useCallback((nextNum: number) => {
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+    if (pauseFallbackTimerRef.current) {
+      clearTimeout(pauseFallbackTimerRef.current);
+      pauseFallbackTimerRef.current = null;
+    }
+    pausedForCorrectionRef.current = false;
+    matchedRef.current = 0;
+    consumedByResultRef.current = {};
+    setCurrentAyahNum(nextNum);
+    setSelectedSurah(ayahs[nextNum - 1]?.s || 1);
+    setMatchedWordCount(0);
+    setMistakeWordIdx(null);
+  }, [ayahs]);
+
+  const spawnRecognitionRef = useRef<() => void>(() => {});
+
   const triggerCorrection = useCallback(
     (wordIdx: number, spoken: string) => {
-      const targetWord = expectedWords[wordIdx] || '';
+      const words = expectedWordsRef.current;
+      const curAy = ayahRef.current;
+      const curSu = surahRef.current;
+      const targetWord = words[wordIdx] || '';
       const tajweedSpans = analyzeArabicTajweed(targetWord).filter((s) => s.rule);
-      const hint = tajweedSpans.map((s) => s.rule!.ar).filter((v, i, a) => a.indexOf(v) === i).join(' • ');
+      const hint = tajweedSpans
+        .map((s) => (isAr ? s.rule!.ar : s.rule!.en))
+        .filter((v, i, a) => a.indexOf(v) === i)
+        .join(' • ');
 
       setMistakeWordIdx(wordIdx);
       setMistakes((prev) => [
         {
-          id: Date.now(),
-          ayahNum: ayahObj.n,
-          surahName: shortArabicSurahName(surahObj.name),
-          ayahInSurah: ayahObj.a,
+          id: Date.now() + Math.random(),
+          ayahNum: curAy.n,
+          surahName: shortArabicSurahName(curSu.name),
+          ayahInSurah: curAy.a,
+          wordIndex: wordIdx,
           expectedWord: targetWord,
           spokenWord: spoken,
           tajweedHint: hint || undefined,
         },
-        ...prev.slice(0, 24),
+        ...prev.slice(0, 39),
       ]);
 
-      if (autoCorrectAudio) {
+      if (autoCorrectRef.current) {
         pausedForCorrectionRef.current = true;
         try {
           recognitionRef.current?.stop();
@@ -194,107 +385,180 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
         }
         setStatusNote(
           isAr
-            ? 'تم اكتشاف خطأ! جاري تلاوة الآية الصحيحة للاستماع والتصحيح...'
-            : 'Mistake detected! Playing correct recitation...'
+            ? `خطأ في «${targetWord}» — جاري تلاوة الآية للتصحيح...`
+            : `Mistake at "${targetWord}" — playing correct ayah...`
         );
-        onPlayCorrectionAyah(ayahObj.n);
+        onPlayCorrectionAyah(curAy.n);
+
+        // Safety resume fallback in case offline/audio fails to start playing
+        if (pauseFallbackTimerRef.current) clearTimeout(pauseFallbackTimerRef.current);
+        pauseFallbackTimerRef.current = window.setTimeout(() => {
+          if (pausedForCorrectionRef.current && listeningRef.current) {
+            pausedForCorrectionRef.current = false;
+            setStatusNote(isAr ? 'أعد قراءة الكلمة الآن...' : 'Recite the word again...');
+            spawnRecognitionRef.current();
+          }
+        }, 5500);
       } else {
         setStatusNote(
           isAr
-            ? `خطأ في الكلمة «${targetWord}» — اضغط على "استماع للتصحيح" لسماع النطق الصحيح.`
-            : `Error at "${targetWord}" — tap Hear Correction.`
+            ? `خطأ في «${targetWord}» — أعد قراءتها أو اسمع التصحيح`
+            : `Error at "${targetWord}" — retry or hear correction`
         );
       }
     },
-    [autoCorrectAudio, ayahObj.a, ayahObj.n, expectedWords, isAr, onPlayCorrectionAyah, surahObj.name]
+    [isAr, onPlayCorrectionAyah]
   );
 
-  // When correction audio ends, resume mic if user had mic active
+  // Resume listening cleanly when Shaykh correction audio finishes
   const prevAudioPlayingRef = useRef(isAudioPlaying);
   useEffect(() => {
+    if (isAudioPlaying && pauseFallbackTimerRef.current) {
+      clearTimeout(pauseFallbackTimerRef.current);
+      pauseFallbackTimerRef.current = null;
+    }
     if (prevAudioPlayingRef.current && !isAudioPlaying && pausedForCorrectionRef.current) {
       pausedForCorrectionRef.current = false;
-      if (listeningRef.current && recognitionRef.current) {
-        setStatusNote(isAr ? 'أعد القراءة الآن، التطبيق يستمع لك...' : 'Recite again now, listening...');
-        try {
-          recognitionRef.current.start();
-        } catch {
-          // ignore
-        }
+      if (listeningRef.current) {
+        setStatusNote(isAr ? 'أعد قراءة الآية الآن، التطبيق يستمع لك...' : 'Recite again now, listening...');
+        setTimeout(() => {
+          if (listeningRef.current && !pausedForCorrectionRef.current) {
+            spawnRecognitionRef.current();
+          }
+        }, 250);
       }
     }
     prevAudioPlayingRef.current = isAudioPlaying;
   }, [isAudioPlaying, isAr]);
 
-  const evaluateTranscript = useCallback(
-    (fullTranscript: string) => {
-      const spokenTokens = normalizeForSpeechCompare(fullTranscript).split(/\s+/).filter(Boolean);
-      if (!spokenTokens.length) return;
-      setLastSpoken(fullTranscript.trim());
+  const processSpeechTokens = useCallback(
+    (tokens: string[], startFromIndex: number, isFinalChunk: boolean, altTokensList: string[][] = []): number => {
+      let i = startFromIndex;
+      let matched = matchedRef.current;
+      const words = expectedWordsRef.current;
+      const strict = strictRef.current;
 
-      let matched = matchedWordCount;
-      let i = processedWordIndexRef.current;
+      const matchesWithAlternatives = (expWord: string, tokIdx: number, primaryTok: string): boolean => {
+        if (matchSingleWord(expWord, primaryTok, strict)) return true;
+        for (const altTokens of altTokensList) {
+          const altTok = altTokens[tokIdx];
+          if (altTok && matchSingleWord(expWord, altTok, strict)) return true;
+        }
+        return false;
+      };
 
-      while (i < spokenTokens.length && matched < expectedWords.length) {
-        const spk = spokenTokens[i];
-        const exp = expectedWords[matched];
+      while (i < tokens.length && matched < words.length) {
+        const spk = tokens[i];
+        const isLastInterim = !isFinalChunk && i === tokens.length - 1;
+        const exp = words[matched];
 
-        if (wordsMatch(exp, spk)) {
+        // 0. Ignore optional Isti'adha or opening Basmalah when user is at start of an ayah (not inside Fatiha 1)
+        if (matched === 0 && (ayahRef.current.n !== 1)) {
+          if (ISTIADHA_WORDS.has(spk) && !matchSingleWord(exp, spk, false)) {
+            i++;
+            setStatusNote(isAr ? 'تم التعرف على الاستعاذة — واصل تلاوة الآية...' : 'Istiadha detected — continue ayah...');
+            continue;
+          }
+          if (ayahRef.current.a === 1 && ayahRef.current.s !== 1 && ayahRef.current.s !== 9 && BASMALAH_WORDS.has(spk) && !matchSingleWord(exp, spk, false)) {
+            i++;
+            setStatusNote(isAr ? 'تم التعرف على البسملة — واصل تلاوة الآية...' : 'Basmalah detected — continue ayah...');
+            continue;
+          }
+        }
+
+        // 1. Check multi-word Huruf Muqatta'at (e.g., "الف لام ميم" for "الم")
+        const expSkeletal = stripHarakat(exp, false);
+        if (MUQATTAAT_MAP[expSkeletal] && i + 1 < tokens.length) {
+          let matchedMuq = false;
+          for (let span = Math.min(5, tokens.length - i); span >= 2; span--) {
+            const phrase = tokens.slice(i, i + span).join(' ');
+            if (MUQATTAAT_MAP[expSkeletal].includes(phrase)) {
+              matched++;
+              i += span;
+              setCorrectWordsTotal((c) => c + 1);
+              setMistakeWordIdx(null);
+              matchedMuq = true;
+              break;
+            }
+          }
+          if (matchedMuq) continue;
+        }
+
+        // 2. Normal single word match (checking primary + ASR alternatives)
+        if (matchesWithAlternatives(exp, i, spk)) {
           matched++;
           i++;
+          setCorrectWordsTotal((c) => c + 1);
           setMistakeWordIdx(null);
-          setStatusNote(isAr ? 'قراءة ممتازة! واصل التلاوة...' : 'Great recitation! Keep going...');
-        } else {
-          // Look ahead 1 word in case ASR dropped a particle or user skipped a word
-          if (matched + 1 < expectedWords.length && wordsMatch(expectedWords[matched + 1], spk)) {
-            triggerCorrection(matched, spk);
-            processedWordIndexRef.current = spokenTokens.length;
-            setMatchedWordCount(matched);
-            return;
-          }
-          // Wait until we have at least a complete word (or next token) before flagging wrong word
-          if (i < spokenTokens.length - 1 || spk.length >= 2) {
-            triggerCorrection(matched, spk);
-            processedWordIndexRef.current = spokenTokens.length;
-            setMatchedWordCount(matched);
-            return;
-          }
-          i++;
+          setStatusNote(isAr ? 'قراءة صحيحة ✓ واصل التلاوة...' : 'Correct ✓ Keep reciting...');
+          continue;
         }
+
+        // 3. Check if 2 consecutive spoken tokens combine to match exp (e.g. ASR split "ب ما" for "بما")
+        if (i + 1 < tokens.length && matchSingleWord(exp, tokens[i] + tokens[i + 1], strict)) {
+          matched++;
+          i += 2;
+          setCorrectWordsTotal((c) => c + 1);
+          setMistakeWordIdx(null);
+          continue;
+        }
+
+        // 4. Check if exp + next word combined match single spoken token (e.g. "ياايها" / "مالا")
+        if (matched + 1 < words.length && matchesWithAlternatives(exp + words[matched + 1], i, spk)) {
+          matched += 2;
+          i++;
+          setCorrectWordsTotal((c) => c + 2);
+          setMistakeWordIdx(null);
+          continue;
+        }
+
+        // 5. Graceful tolerance if user naturally repeated the immediately preceding word (taking breath / Waqf)
+        if (matched > 0 && matchesWithAlternatives(words[matched - 1], i, spk)) {
+          i++;
+          continue;
+        }
+
+        // 6. Wait on trailing interim token while user is mid-pronunciation
+        if (isLastInterim) {
+          break;
+        }
+
+        // 7. Real mistake detected (or skipped word)!
+        triggerCorrection(matched, spk);
+        return tokens.length;
       }
 
-      processedWordIndexRef.current = spokenTokens.length;
+      matchedRef.current = matched;
       setMatchedWordCount(matched);
 
-      // Completed the whole ayah cleanly! Advance to next ayah
-      if (matched >= expectedWords.length) {
+      // Completed all words in the ayah!
+      if (matched >= words.length && words.length > 0 && !advanceTimerRef.current) {
+        const curAy = ayahRef.current;
+        setCompletedAyahsCount((c) => c + 1);
         setStatusNote(
           isAr
-            ? `أحسنت! أتممت الآية ${toAr(ayahObj.a)} بنجاح ✓ الانتقال للآية التالية...`
-            : `Excellent! Completed Ayah ${ayahObj.a} ✓`
+            ? `ما شاء الله! أتممت الآية ${toAr(curAy.a)} بنجاح ✓`
+            : `Excellent! Completed Ayah ${curAy.a} ✓`
         );
-        if (ayahObj.n < 6236) {
-          setTimeout(() => {
-            setCurrentAyahNum(ayahObj.n + 1);
-            setSelectedSurah(ayahs[ayahObj.n]?.s || ayahObj.s);
-            setMatchedWordCount(0);
-            setMistakeWordIdx(null);
-            processedWordIndexRef.current = 0;
-          }, 900);
+        if (curAy.n < 6236) {
+          advanceTimerRef.current = window.setTimeout(() => {
+            advanceTimerRef.current = null;
+            resetAyahProgress(curAy.n + 1);
+          }, 700);
         }
       }
+
+      return i;
     },
-    [ayahObj.a, ayahObj.n, ayahObj.s, ayahs, expectedWords, isAr, matchedWordCount, triggerCorrection]
+    [isAr, resetAyahProgress, triggerCorrection]
   );
 
-  const startListening = async () => {
-    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setSpeechSupported(false);
-    }
-
+  const attachAudioMeter = useCallback(async () => {
+    if (micConflictDisabledRef.current || streamRef.current) return;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
       streamRef.current = stream;
       const Ctx = window.AudioContext || (window as any).webkitAudioContext;
       const ctx = new Ctx();
@@ -308,58 +572,94 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
       const tick = () => {
         analyser.getByteFrequencyData(data);
         const avg = data.reduce((a, b) => a + b, 0) / data.length;
-        setVoiceLevel(Math.min(100, Math.round((avg / 140) * 100)));
+        setVoiceLevel(Math.min(100, Math.round((avg / 120) * 100)));
         rafRef.current = requestAnimationFrame(tick);
       };
       tick();
     } catch {
-      setStatusNote(
-        isAr
-          ? 'يرجى السماح بالوصول إلى الميكروفون للاستماع لتلاوتك.'
-          : 'Please allow microphone permission to listen to your recitation.'
-      );
-      return;
+      // Non-fatal: SpeechRecognition may still work cleanly on its own
+    }
+  }, []);
+
+  const spawnRecognition = useCallback(() => {
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec || !listeningRef.current) return;
+
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // ignore
     }
 
-    listeningRef.current = true;
-    setListening(true);
-    processedWordIndexRef.current = 0;
-    setMistakeWordIdx(null);
-    setStatusNote(isAr ? 'جاري الاستماع لقراءتك الآن...' : 'Listening to your recitation...');
-
-    if (!SpeechRec) return;
-
+    consumedByResultRef.current = {};
     const rec = new SpeechRec();
     rec.lang = 'ar-SA';
     rec.continuous = true;
     rec.interimResults = true;
-    rec.maxAlternatives = 1;
+    rec.maxAlternatives = 3;
+
+    rec.onsoundstart = () => {
+      retryDelayRef.current = 180;
+      setSpeechActivePulse(true);
+    };
+    rec.onsoundend = () => setSpeechActivePulse(false);
 
     rec.onresult = (event: any) => {
-      let combined = '';
-      for (let idx = event.resultIndex; idx < event.results.length; idx++) {
-        combined += ' ' + event.results[idx][0].transcript;
-      }
-      if (combined.trim()) {
-        evaluateTranscript(combined);
+      if (!listeningRef.current || pausedForCorrectionRef.current) return;
+      retryDelayRef.current = 180;
+      setSpeechActivePulse(true);
+
+      for (let rIdx = event.resultIndex; rIdx < event.results.length; rIdx++) {
+        const res = event.results[rIdx];
+        const transcript = (res?.[0]?.transcript || '').trim();
+        if (!transcript) continue;
+
+        setLastSpoken(transcript);
+        const tokens = normalizeSpokenToken(transcript).split(/\s+/).filter(Boolean);
+        if (!tokens.length) continue;
+
+        const altTokensList: string[][] = [];
+        for (let a = 1; a < (res?.length || 0); a++) {
+          const altT = (res[a]?.transcript || '').trim();
+          if (altT) {
+            altTokensList.push(normalizeSpokenToken(altT).split(/\s+/).filter(Boolean));
+          }
+        }
+
+        const alreadyConsumed = Math.min(consumedByResultRef.current[rIdx] || 0, tokens.length);
+        const nextConsumed = processSpeechTokens(tokens, alreadyConsumed, !!res.isFinal, altTokensList);
+        consumedByResultRef.current[rIdx] = nextConsumed;
+
+        if (pausedForCorrectionRef.current || matchedRef.current >= expectedWordsRef.current.length) {
+          break;
+        }
       }
     };
 
     rec.onerror = (ev: any) => {
-      if (ev?.error === 'not-allowed') {
+      const err = ev?.error;
+      if (err === 'not-allowed' || err === 'service-not-allowed') {
         stopAllListening();
         setStatusNote(isAr ? 'تم رفض إذن الميكروفون.' : 'Microphone permission denied.');
+      } else if (err === 'audio-capture') {
+        // Android hardware lock conflict: release Web Audio MediaStream meter and retry SpeechRecognition solo
+        micConflictDisabledRef.current = true;
+        stopMeter();
+      } else if (err === 'network') {
+        retryDelayRef.current = Math.min(2500, retryDelayRef.current * 2);
+        setStatusNote(isAr ? 'ضعف الاتصال بخدمة الصوت، جاري إعادة المحاولة...' : 'Voice service network hiccup, retrying...');
       }
     };
 
     rec.onend = () => {
+      setSpeechActivePulse(false);
       if (listeningRef.current && !pausedForCorrectionRef.current) {
-        processedWordIndexRef.current = 0;
-        try {
-          rec.start();
-        } catch {
-          // ignore
-        }
+        const delay = retryDelayRef.current;
+        setTimeout(() => {
+          if (listeningRef.current && !pausedForCorrectionRef.current) {
+            spawnRecognition();
+          }
+        }, delay);
       }
     };
 
@@ -367,7 +667,40 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
     try {
       rec.start();
     } catch {
+      // ignore immediate restart race
+    }
+  }, [isAr, processSpeechTokens, stopAllListening, stopMeter]);
+
+  spawnRecognitionRef.current = spawnRecognition;
+
+  const startListening = async () => {
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setSpeechSupported(false);
+    }
+
+    try {
+      await attachAudioMeter();
+    } catch {
       // ignore
+    }
+
+    listeningRef.current = true;
+    pausedForCorrectionRef.current = false;
+    consumedByResultRef.current = {};
+    retryDelayRef.current = 180;
+    setListening(true);
+    setMistakeWordIdx(null);
+    setStatusNote(isAr ? 'المُصحِّح نشط — تفضل بالتلاوة الآن...' : 'Corrector active — recite now...');
+
+    if (SpeechRec) {
+      spawnRecognition();
+    } else {
+      setStatusNote(
+        isAr
+          ? 'جهازك لا يدعم التعرف التلقائي المدمج — اضغط على أي كلمة أثناء القراءة لاختبار التسميع وسماع التصحيح.'
+          : 'Built-in ASR unavailable here — tap words while reciting to test and hear correction.'
+      );
     }
   };
 
@@ -377,12 +710,14 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
   const currentSurahObj = surahs[selectedSurah - 1];
   const ayahIndexStart = currentSurahObj.start;
   const ayahIndexEnd = currentSurahObj.start + currentSurahObj.count - 1;
+  const totalAttempts = correctWordsTotal + mistakes.length;
+  const accuracyPct = totalAttempts > 0 ? Math.round((correctWordsTotal / totalAttempts) * 100) : 100;
 
   return (
     <div className="fixed inset-0 z-[75] bg-[var(--tint)] flex flex-col">
       {/* Header */}
       <header
-        className="mint-header px-4 pb-4"
+        className="mint-header px-4 pb-4 shrink-0"
         style={{ paddingTop: 'calc(var(--safe-t) + 10px)' }}
       >
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-2">
@@ -401,7 +736,7 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
           <div className="text-center">
             <h2 className="text-base font-bold text-[var(--green2)] flex items-center justify-center gap-1.5">
               <Sparkles className="w-4 h-4" />
-              <span>{isAr ? 'المُصحِّح الصوتي المباشر' : 'Live Voice Corrector'}</span>
+              <span>{isAr ? 'المُصحِّح الصوتي الذكي المباشر' : 'Smart Live Voice Corrector'}</span>
             </h2>
             <p className="text-[11px] text-[var(--green2)]/80">
               {isAr ? `الرواية: ${currentRiwayah.ar}` : currentRiwayah.en}
@@ -410,13 +745,11 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
 
           <button
             onClick={() => {
-              setMatchedWordCount(0);
-              setMistakeWordIdx(null);
+              resetAyahProgress(ayahObj.n);
               setLastSpoken('');
-              processedWordIndexRef.current = 0;
               setStatusNote('');
             }}
-            title={isAr ? 'إعادة البدء' : 'Reset'}
+            title={isAr ? 'إعادة الآية' : 'Reset'}
             className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--green2)] hover:bg-white/40 transition-colors"
           >
             <RotateCcw className="w-5 h-5" />
@@ -426,18 +759,45 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto clean-scroll bg-[var(--bg)] rounded-t-[28px] -mt-2 px-4 pt-4 pb-10">
-        <div className="max-w-3xl mx-auto space-y-4">
-          {/* Surah & Ayah Selector */}
+        <div className="max-w-3xl mx-auto space-y-3.5">
+          {/* Live Session Stats Bar */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="surah-card rounded-2xl px-3 py-2 text-center">
+              <div className="text-[10.5px] text-[var(--mute)] flex items-center justify-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--green)]" />
+                <span>{isAr ? 'الدقة' : 'Accuracy'}</span>
+              </div>
+              <div className="text-sm font-bold text-[var(--green2)] tabular-nums mt-0.5">
+                {isAr ? `${toAr(accuracyPct)}٪` : `${accuracyPct}%`}
+              </div>
+            </div>
+            <div className="surah-card rounded-2xl px-3 py-2 text-center">
+              <div className="text-[10.5px] text-[var(--mute)] flex items-center justify-center gap-1">
+                <Award className="w-3.5 h-3.5 text-[var(--gold)]" />
+                <span>{isAr ? 'الآيات المكتملة' : 'Completed'}</span>
+              </div>
+              <div className="text-sm font-bold text-[var(--green2)] tabular-nums mt-0.5">
+                {isAr ? toAr(completedAyahsCount) : completedAyahsCount}
+              </div>
+            </div>
+            <div className="surah-card rounded-2xl px-3 py-2 text-center">
+              <div className="text-[10.5px] text-[var(--mute)] flex items-center justify-center gap-1">
+                <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
+                <span>{isAr ? 'التنبيهات' : 'Mistakes'}</span>
+              </div>
+              <div className="text-sm font-bold text-[var(--ink)] tabular-nums mt-0.5">
+                {isAr ? toAr(mistakes.length) : mistakes.length}
+              </div>
+            </div>
+          </div>
+
+          {/* Surah & Ayah Selector + Hifz & Tolerance Controls */}
           <div className="grid grid-cols-2 gap-2.5">
             <select
               value={selectedSurah}
               onChange={(e) => {
                 const sn = Number(e.target.value);
-                setSelectedSurah(sn);
-                setCurrentAyahNum(surahs[sn - 1].start);
-                setMatchedWordCount(0);
-                setMistakeWordIdx(null);
-                processedWordIndexRef.current = 0;
+                resetAyahProgress(surahs[sn - 1].start);
               }}
               className="min-h-[42px] px-3 rounded-2xl border border-[var(--line)] bg-[var(--card)] text-xs font-bold text-[var(--ink)]"
             >
@@ -452,10 +812,7 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
               <button
                 onClick={() => {
                   if (currentAyahNum > ayahIndexStart) {
-                    setCurrentAyahNum(currentAyahNum - 1);
-                    setMatchedWordCount(0);
-                    setMistakeWordIdx(null);
-                    processedWordIndexRef.current = 0;
+                    resetAyahProgress(currentAyahNum - 1);
                   }
                 }}
                 disabled={currentAyahNum <= ayahIndexStart}
@@ -469,10 +826,7 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
               <button
                 onClick={() => {
                   if (currentAyahNum < ayahIndexEnd) {
-                    setCurrentAyahNum(currentAyahNum + 1);
-                    setMatchedWordCount(0);
-                    setMistakeWordIdx(null);
-                    processedWordIndexRef.current = 0;
+                    resetAyahProgress(currentAyahNum + 1);
                   }
                 }}
                 disabled={currentAyahNum >= ayahIndexEnd}
@@ -483,13 +837,65 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
             </div>
           </div>
 
+          {/* Mode Pills: Blind Hifz Mode & Strict Matching */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => setHifzHideMode((v) => !v)}
+              className={`min-h-[34px] px-3 rounded-full text-xs font-bold border flex items-center gap-1.5 transition-colors ${
+                hifzHideMode
+                  ? 'bg-[var(--green)] text-[var(--on-green)] border-transparent'
+                  : 'bg-[var(--card)] text-[var(--green2)] border-[var(--line)]'
+              }`}
+            >
+              {hifzHideMode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{isAr ? 'وضع التسميع الغيبي (إخفاء الآية)' : 'Blind Hifz Mode'}</span>
+            </button>
+
+            <button
+              onClick={() => setStrictMode((v) => !v)}
+              className={`min-h-[34px] px-3 rounded-full text-xs font-bold border flex items-center gap-1.5 transition-colors ${
+                strictMode
+                  ? 'bg-[var(--gold)] text-white border-transparent'
+                  : 'bg-[var(--card)] text-[var(--ink)] border-[var(--line)]'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>
+                {strictMode
+                  ? isAr
+                    ? 'دقة التدقيق: صارم'
+                    : 'Mode: Strict'
+                  : isAr
+                  ? 'دقة التدقيق: متوازن'
+                  : 'Mode: Balanced'}
+              </span>
+            </button>
+          </div>
+
           {/* Interactive Word-by-Word Ayah Tracing Card */}
           <div className="mushaf-page p-5">
-            <div className="flex items-center justify-between text-[11px] text-[var(--mute)] mb-3">
-              <span>{isAr ? 'اقرأ الآية بصوت مسموع — يتم تتبع الكلمات تلقائياً' : 'Recite aloud — words trace live'}</span>
-              <span className="font-bold text-[var(--green)]">
+            <div className="flex items-center justify-between text-[11px] text-[var(--mute)] mb-2">
+              <span>
+                {hifzHideMode
+                  ? isAr
+                    ? 'اقرأ غيباً — ستظهر كل كلمة صحيحة فوراً'
+                    : 'Recite from memory — correct words reveal live'
+                  : isAr
+                  ? 'اقرأ الآية بصوت مسموع — تتبع حي كلمة بكلمة'
+                  : 'Recite aloud — live word-by-word tracing'}
+              </span>
+              <span className="font-bold text-[var(--green)] tabular-nums">
                 {isAr ? `${toAr(matchedWordCount)} / ${toAr(expectedWords.length)} كلمة` : `${matchedWordCount}/${expectedWords.length}`}
               </span>
+            </div>
+
+            <div className="h-1.5 rounded-full bg-[var(--mint)] overflow-hidden mb-3">
+              <div
+                className="h-full bg-[var(--green)] transition-all duration-200 rounded-full"
+                style={{
+                  width: `${expectedWords.length ? Math.min(100, Math.round((matchedWordCount / expectedWords.length) * 100)) : 0}%`,
+                }}
+              />
             </div>
 
             <div className="font-quran text-[28px] sm:text-[32px] leading-[2.3] text-center" dir="rtl" lang="ar">
@@ -497,16 +903,23 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
                 const isDone = idx < matchedWordCount;
                 const isErr = idx === mistakeWordIdx;
                 const isNext = idx === matchedWordCount && mistakeWordIdx === null;
+                const isBlurred = hifzHideMode && !isDone && !isErr;
                 return (
                   <React.Fragment key={idx}>
                     <button
                       type="button"
                       onClick={() => {
-                        // Tapping any word lets user verify or hear correction right at that word
                         if (isErr || !speechSupported) {
-                          triggerCorrection(idx, isAr ? '(اختبار كلمة)' : '(Word test)');
+                          triggerCorrection(idx, isAr ? '(مراجعة كلمة)' : '(Word review)');
+                        } else if (isDone) {
+                          // Allow rewinding cleanly to retry from this word
+                          matchedRef.current = idx;
+                          setMatchedWordCount(idx);
+                          setMistakeWordIdx(null);
                         } else {
+                          matchedRef.current = idx + 1;
                           setMatchedWordCount(idx + 1);
+                          setCorrectWordsTotal((c) => c + 1);
                         }
                       }}
                       className={`inline-block px-1.5 py-0.5 rounded-lg transition-all cursor-pointer ${
@@ -517,9 +930,12 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
                           : isNext
                           ? 'border-b-2 border-[var(--gold)] bg-[var(--mint)]/45'
                           : 'text-[var(--ink)]'
-                      }`}
+                      } ${isBlurred ? 'blur-[6px] select-none opacity-65' : ''}`}
                     >
-                      <TajweedText text={word} enabled />
+                      <TajweedText
+                        text={word}
+                        enabled
+                      />
                     </button>{' '}
                   </React.Fragment>
                 );
@@ -527,8 +943,8 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
               <span className="ayah-end-mark">{toAr(ayahObj.a)}</span>
             </div>
 
-            {/* Full Tajweed Verse Preview (if scholarly tagged text available) */}
-            {tajweedTexts && tajweedTexts[ayahObj.n - 1] && (
+            {/* Full Tajweed Verse Preview */}
+            {!hifzHideMode && riwayahId === 'hafs' && tajweedTexts && tajweedTexts[ayahObj.n - 1] && (
               <div className="mt-3 pt-3 border-t border-[var(--paper-line)] text-center">
                 <div className="text-[11px] font-semibold text-[var(--mute)] mb-1 flex items-center justify-center gap-1">
                   <BookOpen className="w-3.5 h-3.5 text-[var(--green)]" />
@@ -586,7 +1002,9 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
               {listening && (
                 <span
                   className="absolute inset-0 rounded-full bg-[var(--green)]/25 transition-transform duration-100 pointer-events-none"
-                  style={{ transform: `scale(${1 + (voiceLevel / 100) * 0.55})` }}
+                  style={{
+                    transform: `scale(${1 + ((voiceLevel > 0 ? voiceLevel : speechActivePulse ? 65 : 15) / 100) * 0.55})`,
+                  }}
                 />
               )}
               <button
@@ -647,8 +1065,8 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
             {!speechSupported && (
               <p className="text-[11px] text-[var(--mute)]">
                 {isAr
-                  ? 'ملاحظة: التعرف الصوتي التلقائي يعمل أفضل في متصفح Chrome. يمكنك أيضاً الضغط على أي كلمة للاختبار وسماع تصحيح القارئ.'
-                  : 'Live speech recognition works best in Chrome/Edge. You can also tap any word to practice and hear correction.'}
+                  ? 'ملاحظة: التعرف الصوتي التلقائي يعمل أفضل في متصفح Chrome/Android. يمكنك أيضاً الضغط على أي كلمة للاختبار وسماع تصحيح القارئ.'
+                  : 'Live speech recognition works best in Chrome/Android. You can also tap any word to practice and hear correction.'}
               </p>
             )}
           </div>
@@ -691,7 +1109,10 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
                     key={m.id}
                     className="rounded-xl bg-[var(--card2)] px-3 py-2 flex items-center justify-between gap-2 text-xs"
                   >
-                    <div className="min-w-0">
+                    <button
+                      onClick={() => resetAyahProgress(m.ayahNum)}
+                      className="min-w-0 text-start flex-1"
+                    >
                       <div className="font-bold text-[var(--green2)]">
                         {m.surahName} · {isAr ? `آية ${toAr(m.ayahInSurah)}` : `Ayah ${m.ayahInSurah}`}
                       </div>
@@ -700,7 +1121,7 @@ export const VoiceRecitationCorrector: React.FC<VoiceRecitationCorrectorProps> =
                         {' ← '}
                         <span className="text-red-600 line-through">{m.spokenWord}</span>
                       </div>
-                    </div>
+                    </button>
                     <button
                       onClick={() => onPlayCorrectionAyah(m.ayahNum)}
                       className="w-8 h-8 rounded-full bg-[var(--green)] text-[var(--on-green)] flex items-center justify-center shrink-0"

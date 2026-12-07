@@ -1497,6 +1497,7 @@ export function App() {
             ayahs={quran.ayahs}
             initialAyahNum={voiceStartAyah}
             tajweedTexts={tajweedTexts}
+            riwayahTexts={riwayahTexts}
             riwayahId={settings.riwayah}
             onPlayCorrectionAyah={(ay) => playFrom(ay, ay)}
             onStopCorrectionAudio={stopPlay}
