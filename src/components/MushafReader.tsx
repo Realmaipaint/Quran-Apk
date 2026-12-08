@@ -15,7 +15,8 @@ import {
   Copy,
   Share2,
   Download,
-  Mic,
+  BookOpen,
+  Layers,
   Languages,
   Sparkles,
 } from 'lucide-react';
@@ -27,7 +28,7 @@ import {
   recOf,
   toAr,
 } from '../lib/quranLib';
-import { RIWAYAT, riwayahOf, riwayahReciterOf } from '../lib/riwayat';
+import { RIWAYAT, inspectAyahRiwayahMarks, riwayahOf, riwayahReciterOf } from '../lib/riwayat';
 import { TajweedLegendBar, TajweedText } from '../lib/tajweed';
 import { SurahCalligraphy } from './SurahCalligraphy';
 import { ActionSheet } from './ActionSheet';
@@ -56,7 +57,8 @@ interface MushafReaderProps {
   onToggleHifz: () => void;
   onOpenRiwayat: () => void;
   onSelectRiwayah: (riwayahId: RiwayahId, reciterId: string, keepOpen?: boolean) => void;
-  onOpenVoiceCorrector: (ayahNum: number) => void;
+  onOpenTajweedBook: () => void;
+  onOpenNahwu: (surahNum: number, ayahInSurah: number) => void;
   onUpdateSettings: (patch: Partial<AppSettings>, reloadTranslation?: TranslationCode) => void;
   onPlayFrom: (ayahNum: number, endAyahNum?: number) => void;
   onTogglePlay: () => void;
@@ -92,7 +94,8 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
   onToggleHifz,
   onOpenRiwayat,
   onSelectRiwayah,
-  onOpenVoiceCorrector,
+  onOpenTajweedBook,
+  onOpenNahwu,
   onUpdateSettings,
   onPlayFrom,
   onTogglePlay,
@@ -203,24 +206,63 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
             const isActive = playingAyah === y.n && (isPlaying || highlightAyah === y.n);
             const isBm = bookmarks.includes(y.n);
             const isHidden = hifzMode && !revealedAyahs.has(y.n) && playingAyah !== y.n;
+            const rwMark =
+              settings.riwayahMarks && !isHafs
+                ? inspectAyahRiwayahMarks(settings.riwayah, y.x, riwayahTexts?.[y.n - 1], y.s, y.a)
+                : null;
+            const displayStr = getAyahDisplayText(y);
+
             return (
               <React.Fragment key={y.n}>
                 <span
                   data-ayah={y.n}
                   onClick={() => tapAyah(y.n)}
                   className={`cursor-pointer rounded-lg px-0.5 transition-colors ${
-                    isActive ? 'bg-[var(--hl)]' : ''
+                    isActive ? 'bg-[var(--hl)] ring-1 ring-[var(--green)]/40' : ''
                   } ${isHidden ? 'hifz-hidden' : ''}`}
                 >
-                  {y.x && (
-                    <TajweedText
-                      text={getAyahDisplayText(y)}
-                      taggedText={isHafs ? tajweedTexts?.[y.n - 1] : undefined}
-                      enabled={settings.tajweed}
-                      onRuleTap={(rule) =>
-                        onToast(`${isAr ? rule.ar : rule.en}: ${isAr ? rule.descAr : rule.descEn}`)
-                      }
-                    />
+                  {y.x &&
+                    (rwMark && rwMark.diffWordIndices.length > 0 ? (
+                      displayStr.split(/\s+/).map((w, wi) => {
+                        const marked = rwMark.diffWordIndices.includes(wi);
+                        return (
+                          <React.Fragment key={wi}>
+                            <span
+                              className={
+                                marked
+                                  ? 'underline decoration-dotted decoration-[var(--gold)] bg-amber-500/15 rounded px-0.5'
+                                  : ''
+                              }
+                              title={marked ? (isAr ? rwMark.reasonAr : rwMark.reasonEn) : undefined}
+                            >
+                              <TajweedText
+                                text={w}
+                                enabled={settings.tajweed}
+                                onRuleTap={(rule) =>
+                                  onToast(`${isAr ? rule.ar : rule.en}: ${isAr ? rule.descAr : rule.descEn}`)
+                                }
+                              />
+                            </span>{' '}
+                          </React.Fragment>
+                        );
+                      })
+                    ) : (
+                      <TajweedText
+                        text={displayStr}
+                        taggedText={isHafs ? tajweedTexts?.[y.n - 1] : undefined}
+                        enabled={settings.tajweed}
+                        onRuleTap={(rule) =>
+                          onToast(`${isAr ? rule.ar : rule.en}: ${isAr ? rule.descAr : rule.descEn}`)
+                        }
+                      />
+                    ))}
+                  {rwMark && (
+                    <span
+                      className="inline-flex items-center justify-center text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/15 border border-amber-500/40 rounded px-1 mx-0.5 align-middle select-none"
+                      title={isAr ? rwMark.reasonAr : rwMark.reasonEn}
+                    >
+                      ◈
+                    </span>
                   )}
                   <span
                     className={`ayah-end-mark ${
@@ -283,6 +325,10 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
         const isActive = playingAyah === y.n && (isPlaying || highlightAyah === y.n);
         const isBm = bookmarks.includes(y.n);
         const isHidden = hifzMode && !revealedAyahs.has(y.n) && playingAyah !== y.n;
+        const rwMark =
+          settings.riwayahMarks && !isHafs
+            ? inspectAyahRiwayahMarks(settings.riwayah, y.x, riwayahTexts?.[y.n - 1], y.s, y.a)
+            : null;
         blocks.push(
           <div
             key={`row-${y.n}`}
@@ -294,7 +340,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
               dir="rtl"
               lang="ar"
               className={`font-quran text-right leading-[2.15] text-[var(--ink)] cursor-pointer rounded-lg px-1 transition-colors ${
-                isActive ? 'bg-[var(--hl)]' : ''
+                isActive ? 'bg-[var(--hl)] ring-1 ring-[var(--green)]/40' : ''
               } ${isHidden ? 'hifz-hidden' : ''}`}
               style={{ fontSize: 'var(--fs)' }}
             >
@@ -306,6 +352,14 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                   onToast(`${isAr ? rule.ar : rule.en}: ${isAr ? rule.descAr : rule.descEn}`)
                 }
               />
+              {rwMark && (
+                <span
+                  className="inline-flex items-center justify-center text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/15 border border-amber-500/40 rounded px-1 mx-0.5 align-middle"
+                  title={isAr ? rwMark.reasonAr : rwMark.reasonEn}
+                >
+                  ◈
+                </span>
+              )}
               <span
                 className={`ayah-end-mark ${
                   isBm ? 'bg-[var(--gold)] !text-white !border-[var(--gold)]' : ''
@@ -319,6 +373,12 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                 </span>
               )}
             </p>
+            {rwMark && (
+              <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-1 flex items-center gap-1">
+                <span>◈</span>
+                <span>{isAr ? rwMark.reasonAr : rwMark.reasonEn}</span>
+              </div>
+            )}
             {!hifzMode && (
               <p
                 className={`text-xs text-[var(--mute)] mt-1.5 leading-relaxed ${
@@ -388,7 +448,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
         </button>
       </header>
 
-      {/* 12 Riwayat + Voice Corrector + Tajweed Control Strip inside Qur'an Page */}
+      {/* Riwayat + Tajweed Book + Riwayah Markers Control Strip inside Qur'an Page */}
       <div className="max-w-3xl w-full mx-auto px-3 pt-1.5 flex items-center gap-1.5 overflow-x-auto">
         <button
           onClick={onOpenRiwayat}
@@ -398,12 +458,26 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
           <span>{isAr ? `الرواية: ${activeRiwayah.ar} ▾` : `${activeRiwayah.en} ▾`}</span>
         </button>
 
+        {!isHafs && (
+          <button
+            onClick={() => onUpdateSettings({ riwayahMarks: !settings.riwayahMarks })}
+            className={`min-h-[32px] px-3 rounded-full border text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors ${
+              settings.riwayahMarks
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300'
+                : 'bg-[var(--card)] border-[var(--line)] text-[var(--mute)]'
+            }`}
+          >
+            <span>◈</span>
+            <span>{isAr ? 'علامات الرواية' : 'Riwayah Marks'}</span>
+          </button>
+        )}
+
         <button
-          onClick={() => onOpenVoiceCorrector(firstAyah.n)}
+          onClick={onOpenTajweedBook}
           className="min-h-[32px] px-3 rounded-full bg-[var(--green)] text-[var(--on-green)] text-[11px] font-bold flex items-center gap-1 shrink-0 active:scale-95 transition-transform"
         >
-          <Mic className="w-3.5 h-3.5" />
-          <span>{isAr ? 'تسميع ومُصحِّح' : 'Voice Check'}</span>
+          <BookOpen className="w-3.5 h-3.5" />
+          <span>{isAr ? 'كتاب التجويد (٥٠ س)' : 'Tajweed Book (50 Q)'}</span>
         </button>
 
         <button
@@ -438,16 +512,24 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
         </div>
       )}
 
-      {/* Info Ribbon */}
-      <div className="flex items-center justify-between px-4 py-1.5 text-xs font-medium text-[var(--ink)] max-w-3xl w-full mx-auto">
+      {/* Info Ribbon + Live Tracing Indicator */}
+      <div className="flex items-center justify-between px-4 py-1.5 text-xs font-medium text-[var(--ink)] max-w-3xl w-full mx-auto gap-2">
         <span>
           {tt(lang, 'juz_prefix')}
           {isAr ? toAr(firstAyah.j) : firstAyah.j}
         </span>
-        <span>
-          {tt(lang, 'hizb_prefix')}
-          {isAr ? toAr(hz.hizb) : hz.hizb} · {isAr ? `${toAr(hz.part)}/٤` : `${hz.part}/4`}
-        </span>
+        {isPlaying && playingAyah > 0 ? (
+          <span className="px-2.5 py-0.5 rounded-full bg-[var(--mint)] text-[var(--green2)] text-[11px] font-bold tabular-nums">
+            {isAr
+              ? `تتبع الآية ${toAr(activeAyahObj.a)}`
+              : `Tracing ${activeAyahObj.s}:${activeAyahObj.a}`}
+          </span>
+        ) : (
+          <span>
+            {tt(lang, 'hizb_prefix')}
+            {isAr ? toAr(hz.hizb) : hz.hizb} · {isAr ? `${toAr(hz.part)}/٤` : `${hz.part}/4`}
+          </span>
+        )}
         <span>
           {tt(lang, 'page_prefix')}
           {isAr ? toAr(page) : page}
@@ -536,7 +618,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
 
           <button
             onClick={() => setSheet('reciter')}
-            className="flex-1 min-w-0 px-2 py-1 rounded-xl text-start hover:bg-[var(--mint)]/70 transition-colors cursor-pointer"
+            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl text-start hover:bg-[var(--mint)]/70 transition-colors cursor-pointer"
           >
             <div className="text-xs font-semibold text-[var(--ink)] truncate">
               {isHafs && settings.riwayahReciterId !== 'hafs.akhdar'
@@ -548,7 +630,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                 : activeRiwReciter.en}
             </div>
             <div className="text-[10.5px] text-[var(--mute)] truncate">
-              {isAr ? `${activeRiwayah.ar} · اضغط للتغيير` : `${activeRiwayah.en} · Tap to change`}
+              {isAr ? activeRiwayah.ar : activeRiwayah.en}
             </div>
           </button>
 
@@ -582,6 +664,28 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                 enabled={settings.tajweed}
               />
             </p>
+            {!isHafs && (
+              <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5 mb-3 space-y-1 text-xs">
+                <div className="font-bold text-amber-800 dark:text-amber-300">
+                  ◈ {isAr ? activeRiwayah.ar : activeRiwayah.en}
+                </div>
+                {(activeRiwayah.usulNoteAr || activeRiwayah.usulNoteEn) && (
+                  <div className="text-[11px] text-[var(--mute)]">
+                    {isAr ? activeRiwayah.usulNoteAr : activeRiwayah.usulNoteEn}
+                  </div>
+                )}
+                {riwayahTexts?.[selAyahObj.n - 1] && riwayahTexts[selAyahObj.n - 1] !== selAyahObj.x && (
+                  <div className="pt-1 border-t border-amber-500/20">
+                    <span className="text-[10.5px] font-semibold text-[var(--mute)]">
+                      {isAr ? 'مقابل حفص: ' : 'Hafs Ref: '}
+                    </span>
+                    <span className="font-quran text-base text-[var(--ink)]" dir="rtl">
+                      {selAyahObj.x}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
             {translation && (
               <p className="text-xs text-[var(--mute)] mb-3 leading-relaxed">
                 {translation[selAyahObj.n - 1] || ''}
@@ -601,14 +705,15 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
               </button>
               <button
                 onClick={() => {
-                  const n = selAyahObj.n;
+                  const sno = selAyahObj.s;
+                  const ay = selAyahObj.a;
                   setSelectedAyah(null);
-                  onOpenVoiceCorrector(n);
+                  onOpenNahwu(sno, ay);
                 }}
                 className="min-h-[42px] rounded-full bg-[var(--mint)] text-[var(--green2)] border border-[var(--green)]/30 text-xs font-bold flex items-center justify-center gap-1.5"
               >
-                <Mic className="w-4 h-4" />
-                <span>{isAr ? 'تسميع وتصحيح الآية' : 'Recite & Check'}</span>
+                <Layers className="w-4 h-4" />
+                <span>{isAr ? 'إعراب الآية (النحو)' : 'Ayah I’rab (Nahwu)'}</span>
               </button>
               <button
                 onClick={() => {
@@ -784,12 +889,14 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
         title={isAr ? 'الرواية والقارئ' : 'Riwayah & Reciter'}
       >
         <div className="space-y-4">
-          {/* 12 Riwayat Quick Switcher Pills */}
+          {/* All Canonical Riwayat Quick Switcher Pills */}
           <div>
             <div className="text-xs font-bold text-[var(--green2)] mb-2">
-              {isAr ? 'اختر الرواية (١٢ رواية متواترة):' : 'Select Riwayah (12 Canonical):'}
+              {isAr
+                ? `اختر الرواية (${toAr(RIWAYAT.length)} رواية متواترة):`
+                : `Select Riwayah (${RIWAYAT.length} Canonical):`}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-[210px] overflow-y-auto clean-scroll pe-1">
               {RIWAYAT.map((rw) => {
                 const activeRw = rw.id === settings.riwayah;
                 return (
@@ -947,8 +1054,8 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
             <Languages className="w-4 h-4" />
             <span>
               {isAr
-                ? 'فتح مكتبة الروايات الاثنتي عشرة والسور (١١٤)'
-                : 'Open Full 12 Riwayat & 114 Surahs Hub'}
+                ? `فتح مكتبة القراءات العشر (${toAr(RIWAYAT.length)} رواية) والسور`
+                : `Open All ${RIWAYAT.length} Riwayat & 114 Surahs Hub`}
             </span>
           </button>
         </div>

@@ -31,11 +31,14 @@ import {
   RIWAYAT,
   fetchRiwayahTexts,
   fetchSurahTimings,
+  resolvePlayableRiwayahReciter,
   riwayahOf,
   riwayahReciterOf,
   surahMp3Url,
 } from './lib/riwayat';
 import { fetchAndCacheTajweedTexts } from './lib/tajweed';
+import { fetchAndCacheShatibiyyah } from './lib/shatibiyyahData';
+import { ensureQuranMorphology } from './lib/nahwuData';
 import { tt } from './lib/i18n';
 import { SplashScreen } from './components/SplashScreen';
 import { BottomNav } from './components/BottomNav';
@@ -48,7 +51,9 @@ import { SubPages } from './components/SubPages';
 import { AudioBars } from './components/AudioBars';
 import { ActionSheet } from './components/ActionSheet';
 import { RiwayatSheet } from './components/RiwayatSheet';
-import { VoiceRecitationCorrector } from './components/VoiceRecitationCorrector';
+import { CompleteTajweedBook } from './components/CompleteTajweedBook';
+import { ShatibiyyahView } from './components/ShatibiyyahView';
+import { NahwuView } from './components/NahwuView';
 import { FeatureStudios, type FeatureStudioId } from './components/FeatureStudios';
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -57,6 +62,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   riwayah: 'hafs',
   riwayahReciterId: 'hafs.alafasy',
   tajweed: true,
+  riwayahMarks: true,
   quality: 'high',
   tr: 'off',
   theme: 'light',
@@ -79,6 +85,7 @@ export function App() {
       riwayah: saved.riwayah || 'hafs',
       riwayahReciterId: saved.riwayahReciterId || 'hafs.alafasy',
       tajweed: saved.tajweed !== undefined ? saved.tajweed : true,
+      riwayahMarks: saved.riwayahMarks !== undefined ? saved.riwayahMarks : true,
     };
     if (!saved.v3) {
       merged.lang = 'ar';
@@ -123,14 +130,18 @@ export function App() {
   const [locTrigger, setLocTrigger] = useState(false);
   const [infoModal, setInfoModal] = useState<'none' | 'about' | 'privacy'>('none');
   const [riwayatOpen, setRiwayatOpen] = useState(false);
-  const [voiceOpen, setVoiceOpen] = useState(false);
-  const [voiceStartAyah, setVoiceStartAyah] = useState(1);
+  const [tajweedBookOpen, setTajweedBookOpen] = useState(false);
+  const [shatibiyyahOpen, setShatibiyyahOpen] = useState(false);
+  const [nahwuOpen, setNahwuOpen] = useState(false);
+  const [nahwuLoc, setNahwuLoc] = useState<{ surah: number; ayah: number }>({ surah: 1, ayah: 1 });
   const [activeFeature, setActiveFeature] = useState<FeatureStudioId>(null);
 
   const navStackRef = useRef({
     infoModal: 'none' as 'none' | 'about' | 'privacy',
+    tajweedBookOpen: false,
+    shatibiyyahOpen: false,
+    nahwuOpen: false,
     riwayatOpen: false,
-    voiceOpen: false,
     activeFeature: null as FeatureStudioId,
     readerOpen: false,
     activeSub: null as SubPageId,
@@ -138,8 +149,10 @@ export function App() {
   });
   navStackRef.current = {
     infoModal,
+    tajweedBookOpen,
+    shatibiyyahOpen,
+    nahwuOpen,
     riwayatOpen,
-    voiceOpen,
     activeFeature,
     readerOpen,
     activeSub,
@@ -148,14 +161,18 @@ export function App() {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
-    let handlePromise = CapApp.addListener('backButton', () => {
+    const handlePromise = CapApp.addListener('backButton', () => {
       const st = navStackRef.current;
       if (st.infoModal !== 'none') {
         setInfoModal('none');
+      } else if (st.tajweedBookOpen) {
+        setTajweedBookOpen(false);
+      } else if (st.shatibiyyahOpen) {
+        setShatibiyyahOpen(false);
+      } else if (st.nahwuOpen) {
+        setNahwuOpen(false);
       } else if (st.riwayatOpen) {
         setRiwayatOpen(false);
-      } else if (st.voiceOpen) {
-        setVoiceOpen(false);
       } else if (st.activeFeature !== null) {
         setActiveFeature(null);
       } else if (st.readerOpen) {
@@ -295,6 +312,7 @@ export function App() {
   quranRef.current = quran;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const manualSeekUntilRef = useRef<number>(0);
 
   const surahEnd = (s: number) => {
     const q = quranRef.current;
@@ -312,12 +330,18 @@ export function App() {
       if (!y) return;
       const sObj = q.surahs[y.s - 1];
       const rw = riwayahOf(settingsRef.current.riwayah);
-      const rec = riwayahReciterOf(settingsRef.current.riwayah, settingsRef.current.riwayahReciterId);
+      const resolved = resolvePlayableRiwayahReciter(
+        settingsRef.current.riwayah,
+        settingsRef.current.riwayahReciterId,
+        y.s
+      );
+      const rec = resolved.rec;
       const st = playerStateRef.current;
       const tk = ++st.tk;
 
       st.cur = n;
       st.counted = false;
+      manualSeekUntilRef.current = Date.now() + 1200;
       setPlayingAyah(n);
       setLastRead({ n });
       LS.set('nq.last', { n });
@@ -340,19 +364,18 @@ export function App() {
       st.timingsScaled = isScaledReference;
 
       const seekToAyah = () => {
+        manualSeekUntilRef.current = Date.now() + 900;
         if (y.a === 1 && !singleAyahOnly) {
-          // Allow Surah opening (Isti'adha / Basmalah) from 0s while highlighting Ayah 1
           a.currentTime = 0;
           st.stopAtMs = 0;
-          return;
+          return 0;
         }
         if (!timings.length) {
           const frac = (y.a - 1) / Math.max(1, sObj.count);
-          if (Number.isFinite(a.duration) && a.duration > 0) {
-            a.currentTime = frac * a.duration;
-          }
+          const target = Number.isFinite(a.duration) && a.duration > 0 ? frac * a.duration : 0;
+          if (target > 0) a.currentTime = target;
           st.stopAtMs = 0;
-          return;
+          return target;
         }
         const entry = timings.find((t) => t.ayah === y.a);
         const refMax = timings[timings.length - 1]?.end_time || 1;
@@ -361,11 +384,13 @@ export function App() {
             ? (a.duration * 1000) / refMax
             : 1;
         if (entry) {
-          a.currentTime = Math.max(0, (entry.start_time * scale) / 1000);
+          const target = Math.max(0, (entry.start_time * scale) / 1000);
+          a.currentTime = target;
           st.stopAtMs = singleAyahOnly ? entry.end_time * scale : 0;
-        } else {
-          st.stopAtMs = 0;
+          return target;
         }
+        st.stopAtMs = 0;
+        return 0;
       };
 
       if (!needNewAudio) {
@@ -411,16 +436,32 @@ export function App() {
       a.defaultPlaybackRate = settingsRef.current.rate;
       a.playbackRate = settingsRef.current.rate;
       const needSeekAfterLoad = y.a > 1 || singleAyahOnly;
-      const onLoaded = () => {
-        a.removeEventListener('loadedmetadata', onLoaded);
-        if (tk !== st.tk) return;
-        seekToAyah();
-        a.play().catch((err) => {
-          if (err?.name === 'NotAllowedError') setIsPlaying(false);
-        });
-      };
       if (needSeekAfterLoad) {
-        a.addEventListener('loadedmetadata', onLoaded);
+        const onCanPlay = () => {
+          a.removeEventListener('canplay', onCanPlay);
+          if (tk !== st.tk) return;
+          const target = seekToAyah();
+          const finishPlay = () => {
+            if (tk !== st.tk) return;
+            a.play().catch((err) => {
+              if (err?.name === 'NotAllowedError') setIsPlaying(false);
+            });
+          };
+          if (target > 0.25 && Math.abs(a.currentTime - target) > 0.25) {
+            const onSeeked = () => {
+              a.removeEventListener('seeked', onSeeked);
+              finishPlay();
+            };
+            a.addEventListener('seeked', onSeeked);
+            window.setTimeout(() => {
+              a.removeEventListener('seeked', onSeeked);
+              finishPlay();
+            }, 600);
+          } else {
+            finishPlay();
+          }
+        };
+        a.addEventListener('canplay', onCanPlay);
       } else {
         a.play().catch((err) => {
           if (err?.name === 'NotAllowedError') setIsPlaying(false);
@@ -608,7 +649,7 @@ export function App() {
     const syncTracing = () => {
       const st = playerStateRef.current;
       const q = quranRef.current;
-      if (!st.riwayahSurah || !q || a.paused) return;
+      if (!st.riwayahSurah || !q || a.paused || a.seeking || a.readyState < 2) return;
       const ms = a.currentTime * 1000;
       if (st.stopAtMs > 0 && ms >= st.stopAtMs) {
         st.stopAtMs = 0;
@@ -647,6 +688,9 @@ export function App() {
         );
       }
       const globalAyah = sObj.start + activeAyahInSurah - 1;
+      if (Date.now() < manualSeekUntilRef.current && globalAyah < st.cur) {
+        return;
+      }
       if (globalAyah !== st.cur && globalAyah >= 1 && globalAyah <= 6236) {
         st.cur = globalAyah;
         setPlayingAyah(globalAyah);
@@ -1064,6 +1108,189 @@ export function App() {
     [loadRiwayahDownloads, refreshDownloadedCounts, showToast]
   );
 
+  const downloadEverythingOffline = useCallback(async () => {
+    if (dlJobRef.current) {
+      showToast(tt(settingsRef.current.lang, 'dl_running'));
+      return;
+    }
+    if (!navigator.onLine) {
+      showToast(tt(settingsRef.current.lang, 'no_internet'));
+      return;
+    }
+
+    // Build deduplicated Riwayat audio servers + Hafs reciters + scholarly packs
+    const seenRecIds = new Set<string>();
+    const riwayahTasks: Array<{ riwayahId: RiwayahId; recId: string; server: string; surahs: number[] }> = [];
+    for (const rw of RIWAYAT) {
+      for (const rec of rw.reciters) {
+        if (seenRecIds.has(rec.id)) continue;
+        seenRecIds.add(rec.id);
+        riwayahTasks.push({
+          riwayahId: rw.id,
+          recId: rec.id,
+          server: rec.server,
+          surahs: rec.partialSurahs || Array.from({ length: 114 }, (_, i) => i + 1),
+        });
+      }
+    }
+
+    const totalRiwSurahs = riwayahTasks.reduce((sum, t) => sum + t.surahs.length, 0);
+    const totalHafsAyahs = RECITERS.length * 6236;
+    const scholarlyUnits = 10; // Tajweed, Shatibiyyah, Nahwu, 3x translations, Riwayah texts
+
+    const label =
+      settingsRef.current.lang === 'ar'
+        ? 'كل القرّاء والروايات والكتب'
+        : 'All Reciters, Riwayat & Books';
+    const job: DownloadJob = {
+      rid: 'all',
+      label,
+      total: scholarlyUnits + totalRiwSurahs + totalHafsAyahs,
+      done: 0,
+      cancel: false,
+      err: null,
+      failed: 0,
+    };
+    dlJobRef.current = job;
+    setDlJob({ ...job });
+    const bump = () => setDlJob({ ...job });
+
+    try {
+      // 1. Scholarly Texts: Tajweed, Translations, Shatibiyyah, Nahwu, Fawaz Riwayat texts
+      await fetchAndCacheTajweedTexts().catch(() => {});
+      job.done += 1; bump();
+      if (!job.cancel) {
+        await Promise.all([
+          fetchAndCacheShatibiyyah().catch(() => {}),
+          ensureQuranMorphology().catch(() => {}),
+        ]);
+        job.done += 2; bump();
+      }
+      if (!job.cancel && quranRef.current) {
+        for (const tr of ['ar', 'en', 'ha'] as const) {
+          if (job.cancel) break;
+          await fetchAndStoreTranslation(tr, quranRef.current.surahs).catch(() => {});
+          job.done += 1; bump();
+        }
+      }
+      const uniqueEditions = new Set<RiwayahId>();
+      for (const rw of RIWAYAT) {
+        if (rw.fawazEdition && !uniqueEditions.has(rw.id)) {
+          uniqueEditions.add(rw.id);
+        }
+      }
+      for (const rwId of uniqueEditions) {
+        if (job.cancel) break;
+        await fetchRiwayahTexts(rwId).catch(() => {});
+      }
+      job.done += 4; bump();
+
+      // 2. All Riwayat Reciters Full Surahs + Timings
+      for (const task of riwayahTasks) {
+        if (job.cancel) break;
+        const have = await loadRiwayahDownloads(task.recId);
+        for (const sno of task.surahs) {
+          if (job.cancel) break;
+          if (have.has(sno)) {
+            job.done++;
+            continue;
+          }
+          try {
+            const sObj = quranRef.current?.surahs[sno - 1];
+            if (sObj) {
+              fetchSurahTimings(undefined, sno, sObj.count, task.riwayahId).catch(() => {});
+            }
+            const r = await fetch(surahMp3Url(task.server, sno));
+            if (r.ok) {
+              const blob = await r.blob();
+              await DB.set('audio', `riw:${task.recId}:s:${sno}`, blob);
+              have.add(sno);
+              refreshDownloadedCounts();
+            }
+          } catch (e: any) {
+            if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
+              job.err = 'quota';
+              job.cancel = true;
+              break;
+            }
+          }
+          job.done++;
+          if (job.done % 3 === 0) bump();
+        }
+      }
+
+      // 3. All Hafs Reciters (6,236 ayahs each)
+      for (const rec of RECITERS) {
+        if (job.cancel) break;
+        const have = await loadReciterDownloads(rec.id);
+        const key = `br:${rec.id}:${settingsRef.current.quality}`;
+        let br = await DB.get<number>('kv', key);
+        if (!br) {
+          for (const cand of [64, 128, 48, 40, 32]) {
+            try {
+              const res = await fetch(netAudioUrl(rec.id, 1, cand));
+              if (res.ok) {
+                await res.blob();
+                br = cand;
+                await DB.set('kv', key, br);
+                break;
+              }
+            } catch {
+              // ignore
+            }
+          }
+        }
+        if (!br) {
+          job.done += 6236;
+          bump();
+          continue;
+        }
+        const todo: number[] = [];
+        for (let n = 1; n <= 6236; n++) {
+          if (have.has(n)) job.done++;
+          else todo.push(n);
+        }
+        bump();
+
+        let idx = 0;
+        const worker = async () => {
+          while (!job.cancel) {
+            const n = todo[idx++];
+            if (n === undefined) break;
+            try {
+              const r = await fetch(netAudioUrl(rec.id, n, br!));
+              if (r.ok) {
+                const blob = await r.blob();
+                await DB.set('audio', `${rec.id}:${n}`, blob);
+                have.add(n);
+                job.done++;
+                if (job.done % 8 === 0) {
+                  bump();
+                  refreshDownloadedCounts();
+                }
+              }
+            } catch (e: any) {
+              if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
+                job.err = 'quota';
+                job.cancel = true;
+                break;
+              }
+            }
+          }
+        };
+        await Promise.all([worker(), worker(), worker(), worker()]);
+        refreshDownloadedCounts();
+      }
+    } finally {
+      dlJobRef.current = null;
+      setDlJob(null);
+      refreshDownloadedCounts();
+      if (job.err === 'quota') showToast(tt(settingsRef.current.lang, 'quota_full'));
+      else if (job.cancel) showToast(tt(settingsRef.current.lang, 'dl_stopped'));
+      else showToast(tt(settingsRef.current.lang, 'dl_done') + label);
+    }
+  }, [loadReciterDownloads, loadRiwayahDownloads, refreshDownloadedCounts, showToast]);
+
   const selectRiwayah = useCallback(
     async (riwayahId: RiwayahId, reciterId: string, keepOpen = false) => {
       const rw = riwayahOf(riwayahId);
@@ -1194,9 +1421,12 @@ export function App() {
                 onOpenPrayerPage={() => setActiveSub('prayer')}
                 onOpenLocationSheet={() => setLocTrigger(true)}
                 onOpenRiwayat={() => setRiwayatOpen(true)}
-                onOpenVoiceCorrector={(ay) => {
-                  setVoiceStartAyah(ay || lastRead.n || 1);
-                  setVoiceOpen(true);
+                onOpenTajweedBook={() => setTajweedBookOpen(true)}
+                onOpenShatibiyyah={() => setShatibiyyahOpen(true)}
+                onOpenNahwu={() => {
+                  const curAyah = quran.ayahs[(lastRead.n || 1) - 1];
+                  setNahwuLoc({ surah: curAyah?.s || 1, ayah: curAyah?.a || 1 });
+                  setNahwuOpen(true);
                 }}
                 onOpenFeature={(fid) => setActiveFeature(fid)}
                 onPlayAyah={(ay, end) => playFrom(ay, end)}
@@ -1267,9 +1497,12 @@ export function App() {
                 onBackHome={() => setActiveTab('home')}
                 onOpenSub={(sub) => setActiveSub(sub)}
                 onOpenRiwayat={() => setRiwayatOpen(true)}
-                onOpenVoiceCorrector={() => {
-                  setVoiceStartAyah(lastRead.n || 1);
-                  setVoiceOpen(true);
+                onOpenTajweedBook={() => setTajweedBookOpen(true)}
+                onOpenShatibiyyah={() => setShatibiyyahOpen(true)}
+                onOpenNahwu={() => {
+                  const curAyah = quran.ayahs[(lastRead.n || 1) - 1];
+                  setNahwuLoc({ surah: curAyah?.s || 1, ayah: curAyah?.a || 1 });
+                  setNahwuOpen(true);
                 }}
                 onOpenFeature={(fid) => setActiveFeature(fid)}
                 onOpenBookmarks={() => {
@@ -1336,9 +1569,10 @@ export function App() {
               });
             }}
             onOpenRiwayat={() => setRiwayatOpen(true)}
-            onOpenVoiceCorrector={(ay) => {
-              setVoiceStartAyah(ay);
-              setVoiceOpen(true);
+            onOpenTajweedBook={() => setTajweedBookOpen(true)}
+            onOpenNahwu={(sno, ay) => {
+              setNahwuLoc({ surah: sno, ayah: ay });
+              setNahwuOpen(true);
             }}
             onUpdateSettings={handleUpdateSettings}
             onPlayFrom={playFrom}
@@ -1413,6 +1647,7 @@ export function App() {
                 (settings.lang === 'ar' ? r.ar : r.en) + tt(settings.lang, 'full_quran')
               );
             }}
+            onDownloadEverything={downloadEverythingOffline}
             onCancelDownload={() => {
               if (dlJobRef.current) dlJobRef.current.cancel = true;
             }}
@@ -1489,19 +1724,44 @@ export function App() {
             }}
           />
 
-          <VoiceRecitationCorrector
-            open={voiceOpen}
-            onClose={() => setVoiceOpen(false)}
+          <CompleteTajweedBook
+            open={tajweedBookOpen}
+            onClose={() => setTajweedBookOpen(false)}
             lang={settings.lang}
             surahs={quran.surahs}
             ayahs={quran.ayahs}
-            initialAyahNum={voiceStartAyah}
             tajweedTexts={tajweedTexts}
-            riwayahTexts={riwayahTexts}
-            riwayahId={settings.riwayah}
-            onPlayCorrectionAyah={(ay) => playFrom(ay, ay)}
-            onStopCorrectionAudio={stopPlay}
-            isAudioPlaying={isPlaying}
+            playingAyah={playingAyah}
+            isPlaying={isPlaying}
+            onPlayAyah={(ay, end) => playFrom(ay, end)}
+            onOpenReader={(pg, ay) => {
+              setTajweedBookOpen(false);
+              openReader(pg, ay);
+            }}
+          />
+
+          <ShatibiyyahView
+            open={shatibiyyahOpen}
+            onClose={() => setShatibiyyahOpen(false)}
+            lang={settings.lang}
+            onToast={showToast}
+            onStopMainAudio={stopPlay}
+          />
+
+          <NahwuView
+            open={nahwuOpen}
+            onClose={() => setNahwuOpen(false)}
+            lang={settings.lang}
+            surahs={quran.surahs}
+            ayahs={quran.ayahs}
+            tajweedTexts={tajweedTexts}
+            initialSurah={nahwuLoc.surah}
+            initialAyah={nahwuLoc.ayah}
+            onPlayAyah={(ay, end) => playFrom(ay, end)}
+            onOpenReader={(pg, ay) => {
+              setNahwuOpen(false);
+              openReader(pg, ay);
+            }}
           />
 
           <FeatureStudios
@@ -1512,11 +1772,15 @@ export function App() {
             ayahs={quran.ayahs}
             tajweedTexts={tajweedTexts}
             translation={translation}
+            playingAyah={playingAyah}
+            isPlaying={isPlaying}
             onPlayAyah={(ay, end) => playFrom(ay, end)}
+            onStopAudio={stopPlay}
             onOpenReader={(pg, ay) => {
               setActiveFeature(null);
               openReader(pg, ay);
             }}
+            onOpenTajweedBook={() => setTajweedBookOpen(true)}
           />
 
           <ActionSheet
@@ -1525,9 +1789,34 @@ export function App() {
             title={tt(settings.lang, infoModal === 'about' ? 'about_app' : 'privacy_policy')}
           >
             {infoModal === 'about' ? (
-              <div className="space-y-2.5 text-sm text-[var(--mute)] leading-relaxed">
+              <div className="space-y-3 text-sm text-[var(--mute)] leading-relaxed">
                 <p>{tt(settings.lang, 'about_desc')}</p>
                 <p className="text-xs">{tt(settings.lang, 'sources_desc')}</p>
+                <div className="rounded-2xl bg-[var(--mint)] border border-[var(--line)] p-3.5 space-y-2">
+                  <div className="text-xs font-bold text-[var(--green2)]">
+                    {tt(settings.lang, 'dev_contact_title')}
+                  </div>
+                  <div className="flex flex-col gap-1.5 text-xs">
+                    <a
+                      href="https://wa.me/2349133584293"
+                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--card)] text-[var(--ink)] font-semibold border border-[var(--line)]"
+                    >
+                      <span>{tt(settings.lang, 'dev_whatsapp')}</span>
+                      <span dir="ltr" className="text-[var(--green)] font-bold tabular-nums">
+                        09133584293
+                      </span>
+                    </a>
+                    <a
+                      href="mailto:itsmaipainttech@gmail.com"
+                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--card)] text-[var(--ink)] font-semibold border border-[var(--line)]"
+                    >
+                      <span>{tt(settings.lang, 'dev_gmail')}</span>
+                      <span dir="ltr" className="text-[var(--green)] font-bold">
+                        itsmaipainttech@gmail.com
+                      </span>
+                    </a>
+                  </div>
+                </div>
               </div>
             ) : (
               <p className="text-sm text-[var(--mute)] leading-relaxed">

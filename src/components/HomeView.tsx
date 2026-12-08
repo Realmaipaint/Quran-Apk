@@ -8,10 +8,11 @@ import {
   Play,
   Settings,
   Search,
-  Mic,
+  BookText,
   Languages,
   Sparkles,
-  Sun,
+  ScrollText,
+  Layers,
   Award,
   BookMarked,
 } from 'lucide-react';
@@ -19,7 +20,7 @@ import type { Ayah, Lang, LocationData, ReadProgress, RiwayahId, Surah } from '.
 import { tt } from '../lib/i18n';
 import { dayAyahNumber, nextPrayer, prayerTimes, shortArabicSurahName, toAr } from '../lib/quranLib';
 import type { PrayerKey } from '../lib/quranLib';
-import { riwayahOf } from '../lib/riwayat';
+import { RIWAYAT, riwayahOf } from '../lib/riwayat';
 import { TajweedText } from '../lib/tajweed';
 import { SurahCalligraphy } from './SurahCalligraphy';
 import type { FeatureStudioId } from './FeatureStudios';
@@ -53,7 +54,9 @@ interface HomeViewProps {
   onOpenPrayerPage: () => void;
   onOpenLocationSheet: () => void;
   onOpenRiwayat: () => void;
-  onOpenVoiceCorrector: (ayahNum?: number) => void;
+  onOpenTajweedBook: () => void;
+  onOpenShatibiyyah: () => void;
+  onOpenNahwu: () => void;
   onOpenFeature: (id: FeatureStudioId) => void;
   onPlayAyah: (ayahNum: number, endNum?: number) => void;
 }
@@ -84,7 +87,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenPrayerPage,
   onOpenLocationSheet,
   onOpenRiwayat,
-  onOpenVoiceCorrector,
+  onOpenTajweedBook,
+  onOpenShatibiyyah,
+  onOpenNahwu,
   onOpenFeature,
   onPlayAyah,
 }) => {
@@ -281,48 +286,55 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          {/* 5 Brand-New Islamic & Learning Features + 12 Riwayat Center */}
+          {/* Riwayat, Tajweed Book, Shatibiyyah & Nahwu Center */}
           <section>
             <div className="flex items-center justify-between mb-2 px-1">
               <h2 className="text-[13px] font-bold text-[var(--ink)]">
-                {isAr ? 'الروايات والميزات الذكية الجديدة' : 'Riwayat & New Smart Features'}
+                {isAr ? 'الروايات والمتون وعلوم القرآن' : 'Riwayat, Tajweed Book, Shatibiyyah & Nahwu'}
               </h2>
               <button
                 onClick={onOpenRiwayat}
                 className="text-xs font-bold text-[var(--green)] hover:underline"
               >
-                {isAr ? '١٢ رواية كاملة ‹' : '12 Riwayat ›'}
+                {isAr ? `${toAr(RIWAYAT.length)} رواية كاملة ‹` : `${RIWAYAT.length} Riwayat ›`}
               </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
               {[
                 {
                   id: 'riwayat',
-                  title: isAr ? '١٢ رواية كاملة' : '12 Riwayat',
-                  sub: isAr ? 'مصحف وقراءات' : 'Full Qiraat',
+                  title: isAr ? `${toAr(RIWAYAT.length)} رواية كاملة` : `${RIWAYAT.length} Riwayat`,
+                  sub: isAr ? 'القراءات العشر المتواترة' : 'All 10 Qira’at + Audio',
                   Icon: Languages,
                   onClick: onOpenRiwayat,
                 },
                 {
-                  id: 'voice',
-                  title: isAr ? 'المُصحِّح الصوتي' : 'Voice Check',
-                  sub: isAr ? 'تصحيح التلاوة حياً' : 'Live Recite AI',
-                  Icon: Mic,
-                  onClick: () => onOpenVoiceCorrector(lastAyah.n),
+                  id: 'tajweed_book',
+                  title: isAr ? 'كتاب التجويد الكامل' : 'Tajweed Book',
+                  sub: isAr ? 'الشرح + ٥٠ سؤالاً' : 'Chapters + 50 Q&A',
+                  Icon: BookText,
+                  onClick: onOpenTajweedBook,
+                },
+                {
+                  id: 'shatibiyyah',
+                  title: isAr ? 'متن الشاطبية' : 'Ash-Shatibiyyah',
+                  sub: isAr ? 'المتن كاملاً بالصوت' : 'Full Poem + Reciter',
+                  Icon: ScrollText,
+                  onClick: onOpenShatibiyyah,
+                },
+                {
+                  id: 'nahwu',
+                  title: isAr ? 'نحو وإعراب القرآن' : 'Qur’an Nahwu',
+                  sub: isAr ? 'إعراب السور الـ ١١٤' : 'All 114 Surahs I’rab',
+                  Icon: Layers,
+                  onClick: onOpenNahwu,
                 },
                 {
                   id: 'tajweed',
-                  title: isAr ? 'أحكام التجويد' : 'Tajweed Guide',
-                  sub: isAr ? 'تلوين وأمثلة' : 'Rules & Audio',
+                  title: isAr ? 'دليل التجويد العملي' : 'Tajweed Guide',
+                  sub: isAr ? 'أمثلة بالصوت والتتبع' : 'Rules & Audio',
                   Icon: Sparkles,
                   onClick: () => onOpenFeature('tajweed_guide'),
-                },
-                {
-                  id: 'adhkar',
-                  title: isAr ? 'حصن المسلم' : 'Adhkar',
-                  sub: isAr ? 'الصباح والمساء' : 'Daily Duas',
-                  Icon: Sun,
-                  onClick: () => onOpenFeature('adhkar'),
                 },
                 {
                   id: 'hifz_quiz',

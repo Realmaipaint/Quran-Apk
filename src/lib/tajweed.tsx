@@ -13,6 +13,7 @@ export interface TajweedRuleMeta {
   descEn: string;
   color: string;
   example: string;
+  sampleAyahNum: number;
 }
 
 export const TAJWEED_RULES: TajweedRuleMeta[] = [
@@ -23,7 +24,8 @@ export const TAJWEED_RULES: TajweedRuleMeta[] = [
     descAr: 'صوت رخيم يخرج من الخيشوم بمقدار حركتين عند النون والميم المشددتين.',
     descEn: 'Nasalized resonance held for 2 beats on doubled Noon (نّ) or Meem (مّ).',
     color: '#15803D',
-    example: 'إِنَّ ٱللَّهَ · ثُمَّ',
+    example: 'قُلْ أَعُوذُ بِرَبِّ ٱلنَّاسِ',
+    sampleAyahNum: 6231,
   },
   {
     code: 'f',
@@ -32,7 +34,8 @@ export const TAJWEED_RULES: TajweedRuleMeta[] = [
     descAr: 'النطق بالنون الساكنة أو التنوين بحالة بين الإظهار والإدغام مع بقاء الغنة عند ١٥ حرفاً، أو الميم عند الباء.',
     descEn: 'Soft nasal concealment of Noon Sakinah/Tanween before 15 letters, or Meem before Ba.',
     color: '#0284C7',
-    example: 'مِن قَبْلِ · تَرْمِيهِم بِحِجَارَةٍ',
+    example: 'مِن شَرِّ مَا خَلَقَ',
+    sampleAyahNum: 6227,
   },
   {
     code: 'q',
@@ -41,7 +44,8 @@ export const TAJWEED_RULES: TajweedRuleMeta[] = [
     descAr: 'اهتزاز المخرج عند النطق بأحد حروف (ق ط ب ج د) حال سكونها صغرى أو كبرى.',
     descEn: 'Crisp echoing bounce on Qaf, Ta, Ba, Jeem, or Dal when quiescent.',
     color: '#DC2626',
-    example: 'قُلْ هُوَ ٱللَّهُ أَحَدٌ · خَلَقْنَا',
+    example: 'قُلْ هُوَ ٱللَّهُ أَحَدٌ',
+    sampleAyahNum: 6222,
   },
   {
     code: 'n',
@@ -50,7 +54,8 @@ export const TAJWEED_RULES: TajweedRuleMeta[] = [
     descAr: 'إطالة الصوت بحرف المد (ا و ي) بمقدار ٤-٥ حركات للمتصل والمنفصل و٦ حركات للازم.',
     descEn: 'Elongation of vowel letters for 4-5 counts (Muttasil/Munfasil) or 6 counts (Lazim).',
     color: '#D97706',
-    example: 'ٱلسَّمَآءِ · وَلَا ٱلضَّآلِّينَ',
+    example: 'صِرَٰطَ ٱلَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ ٱلْمَغْضُوبِ عَلَيْهِمْ وَلَا ٱلضَّآلِّينَ',
+    sampleAyahNum: 7,
   },
   {
     code: 'i',
@@ -59,7 +64,8 @@ export const TAJWEED_RULES: TajweedRuleMeta[] = [
     descAr: 'قلب النون الساكنة أو التنوين ميماً مخفاة بغنة عند حرف الباء.',
     descEn: 'Converting Noon Sakinah or Tanween into a soft Meem with Ghunnah before Ba (ب).',
     color: '#7C3AED',
-    example: 'مِنۢ بَعْدِ · سَمِيعٌۢ بَصِيرٌ',
+    example: 'كَلَّا ۖ لَيُنۢبَذَنَّ فِي ٱلْحُطَمَةِ',
+    sampleAyahNum: 6183,
   },
   {
     code: 'a',
@@ -68,7 +74,8 @@ export const TAJWEED_RULES: TajweedRuleMeta[] = [
     descAr: 'إدخال النون الساكنة أو التنوين في حروف (ينمو) أو الميم في الميم مع غنة حركتين.',
     descEn: 'Merging Noon Sakinah/Tanween into Ya, Noon, Meem, or Waw with 2-count Ghunnah.',
     color: '#0D9488',
-    example: 'مَن يَعْمَلْ · لَهُم مَّغْفِرَةٌ',
+    example: 'فَمَن يَعْمَلْ مِثْقَالَ ذَرَّةٍ خَيْرًا يَرَهُۥ',
+    sampleAyahNum: 6145,
   },
   {
     code: 'u',
@@ -77,7 +84,8 @@ export const TAJWEED_RULES: TajweedRuleMeta[] = [
     descAr: 'إدخال النون الساكنة أو التنوين في اللام والراء إدغاماً كاملاً بلا غنة.',
     descEn: 'Complete merging of Noon Sakinah or Tanween into Lam (ل) or Ra (ر) without nasal sound.',
     color: '#64748B',
-    example: 'مِن رَّبِّهِمْ · هُدًى لِّلْمُتَّقِينَ',
+    example: 'وَلَمْ يَكُن لَّهُۥ كُفُوًا أَحَدٌۢ',
+    sampleAyahNum: 6225,
   },
   {
     code: 'h',
@@ -86,7 +94,8 @@ export const TAJWEED_RULES: TajweedRuleMeta[] = [
     descAr: 'حروف تُكتب ولا تُنطق في الوصل كهمزة الوصل واللام الشمسية والواو أو الألف الفارقة.',
     descEn: 'Letters silent during continuous recitation (Hamzat Wasl, Lam Shamsiyyah, silent Alef).',
     color: '#94A3B8',
-    example: 'ٱلرَّحْمَٰنِ · أُو۟لَٰٓئِكَ',
+    example: 'ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+    sampleAyahNum: 3,
   },
 ];
 

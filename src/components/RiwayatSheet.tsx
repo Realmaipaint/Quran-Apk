@@ -71,10 +71,10 @@ export const RiwayatSheet: React.FC<RiwayatSheetProps> = ({
     ? [
         { id: 'surahs', label: 'السور (١١٤)' },
         { id: 'reciters', label: 'القرّاء' },
-        { id: 'riwayat', label: 'الروايات (١٢)' },
+        { id: 'riwayat', label: `الروايات (${toAr(RIWAYAT.length)})` },
       ]
     : [
-        { id: 'riwayat', label: '12 Riwayat' },
+        { id: 'riwayat', label: `${RIWAYAT.length} Riwayat` },
         { id: 'reciters', label: 'Reciters' },
         { id: 'surahs', label: '114 Surahs' },
       ];
@@ -173,7 +173,9 @@ export const RiwayatSheet: React.FC<RiwayatSheetProps> = ({
 
         <div className="max-w-4xl mx-auto text-center mt-1">
           <p className="text-sm font-bold text-[var(--green2)]">
-            {isAr ? 'الروايات الاثنتا عشرة والقرّاء والسور' : '12 Riwayat, Reciters & Complete Surahs'}
+            {isAr
+              ? `القراءات العشر المتواترة (${toAr(RIWAYAT.length)} رواية) والقرّاء والسور`
+              : `10 Qira'at (${RIWAYAT.length} Canonical Riwayat), Reciters & Surahs`}
           </p>
         </div>
 
@@ -212,6 +214,11 @@ export const RiwayatSheet: React.FC<RiwayatSheetProps> = ({
               <div className="text-sm font-bold text-[var(--green2)] mt-0.5 truncate">
                 {isAr ? `${activeRw.ar} · ${activeRec.ar}` : `${activeRw.en} · ${activeRec.en}`}
               </div>
+              {(activeRw.usulNoteAr || activeRw.usulNoteEn) && (
+                <div className="text-[11px] text-[var(--ink)]/80 mt-0.5 leading-snug">
+                  ◈ {isAr ? activeRw.usulNoteAr : activeRw.usulNoteEn}
+                </div>
+              )}
               <div className="text-[11px] text-[var(--mute)] mt-0.5 flex items-center gap-2 tabular-nums">
                 <span>
                   {isAr
@@ -389,8 +396,8 @@ export const RiwayatSheet: React.FC<RiwayatSheetProps> = ({
                   <span>
                     {showAllReciters
                       ? isAr
-                        ? 'جميع القرّاء في الروايات الاثنتي عشرة'
-                        : 'All Reciters Across 12 Riwayat'
+                        ? `جميع القرّاء عبر ${toAr(RIWAYAT.length)} رواية متواترة`
+                        : `All Reciters Across ${RIWAYAT.length} Riwayat`
                       : isAr
                       ? `قرّاء رواية: ${activeRw.ar}`
                       : `Reciters for ${activeRw.en}`}

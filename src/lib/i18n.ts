@@ -171,14 +171,29 @@ const DICT: Translations = {
   share_app: { ar: 'مشاركة التطبيق', en: 'Share the app', ha: 'Raba app' },
   privacy_policy: { ar: 'سياسة الخصوصية', en: 'Privacy policy', ha: 'Manufar sirri' },
   about_desc: {
-    ar: 'القرآن الكريم: مصحف كامل للقراءة بالخط العثماني، تلاوات بصوت 10 قراء، بوصلة القبلة، مواقيت الصلاة والتسبيح. بعد التحميل الأول يعمل كل شيء بدون إنترنت.',
-    en: "Al-Qur'an: the complete Qur'an reader with audio from 10 reciters, Qibla, prayer times and tasbih. After the first download, everything works without internet.",
-    ha: "Alƙur'ani: cikakken Alƙur'ani mai karatu, sauti na malamai 10, Qibla, lokutan sallah da tasbihi. Bayan saukewa ta farko, komai yana aiki ba tare da intanet ba.",
+    ar: 'القرآن الكريم: مصحف كامل بالرسم العثماني مع الروايات المتواترة، كتاب التجويد الكامل و٥٠ سؤالاً، متن الشاطبية بالصوت، نحو وإعراب القرآن، مواقيت الصلاة وبوصلة القبلة. يعمل بدون إنترنت بعد التحميل.',
+    en: "Al-Qur'an: Complete Uthmani Mushaf with canonical Riwayat, Complete Tajweed Book & 50 Q&A, Matn Ash-Shatibiyyah with Audio, Qur'an Nahwu & I'rab, Prayer Times, and Qibla Compass. Works offline once downloaded.",
+    ha: "Alƙur'ani: Cikakken Alƙur'ani mai riwayoyi daban-daban, Littafin Tajwid da tambayoyi 50, Matn Ash-Shatibiyyah da sauti, Nahwu da I'rab na Alƙur'ani, lokutan sallah da Qibla. Yana aiki ba tare da intanet ba.",
   },
   sources_desc: {
-    ar: 'النص والتلاوات: api.alquran.cloud و cdn.islamic.network.',
-    en: 'Text and audio: api.alquran.cloud, cdn.islamic.network.',
-    ha: 'Rubutu da sauti: api.alquran.cloud, cdn.islamic.network.',
+    ar: 'النص والتلاوات والمصادر: api.alquran.cloud و mp3quran.net و cdn.islamic.network.',
+    en: 'Texts, recitations & scholarly sources: api.alquran.cloud, mp3quran.net, cdn.islamic.network.',
+    ha: 'Rubutu da sauti: api.alquran.cloud, mp3quran.net, cdn.islamic.network.',
+  },
+  dev_contact_title: {
+    ar: 'تواصل مع المطور',
+    en: 'Developer Contact',
+    ha: 'Tuntuɓi Mai Gina App',
+  },
+  dev_whatsapp: {
+    ar: 'واتساب المطور',
+    en: 'WhatsApp',
+    ha: 'WhatsApp',
+  },
+  dev_gmail: {
+    ar: 'البريد الإلكتروني',
+    en: 'Gmail',
+    ha: 'Gmail',
   },
   privacy_desc: {
     ar: 'جميع بياناتك (العلامات، تقدم القراءة، الموقع، الإعدادات) محفوظة على جهازك فقط. لا يرسل التطبيق أي بيانات شخصية إلى أي خادم.',

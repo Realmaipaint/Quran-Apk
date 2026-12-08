@@ -7,17 +7,26 @@ export type IndexTab = 'juz' | 'sura' | 'page' | 'hizb' | 'bm' | 'find';
 
 export type RiwayahId =
   | 'hafs'
-  | 'warsh'
-  | 'qaloon'
   | 'shubah'
-  | 'duri_amr'
-  | 'susi'
+  | 'warsh'
+  | 'warsh_asbahani'
+  | 'qaloon'
+  | 'qaloon_nashit'
   | 'bazzi'
   | 'qunbul'
-  | 'khalaf'
-  | 'duri_kisai'
+  | 'bazzi_qunbul'
+  | 'duri_amr'
+  | 'susi'
+  | 'hisham'
   | 'ibn_dhakwan'
-  | 'yaqub';
+  | 'khalaf'
+  | 'khallad'
+  | 'abul_harith'
+  | 'duri_kisai'
+  | 'ibn_jammaz'
+  | 'ibn_wardan'
+  | 'yaqub'
+  | 'khalaf_ashir';
 
 export interface RiwayahReciter {
   id: string;
@@ -25,6 +34,7 @@ export interface RiwayahReciter {
   en: string;
   server: string; // ends with /
   timingReadId?: number;
+  partialSurahs?: number[]; // if reciter only recorded a subset of surahs
 }
 
 export interface RiwayahInfo {
@@ -35,6 +45,8 @@ export interface RiwayahInfo {
   imamEn: string;
   summaryAr: string;
   summaryEn: string;
+  usulNoteAr?: string;
+  usulNoteEn?: string;
   fawazEdition?: string; // e.g. 'ara-quranwarsh'
   defaultReciter: RiwayahReciter;
   reciters: RiwayahReciter[];
@@ -89,6 +101,7 @@ export interface AppSettings {
   riwayah: RiwayahId;
   riwayahReciterId: string;
   tajweed: boolean;
+  riwayahMarks: boolean;
   quality: AudioQuality;
   tr: TranslationCode;
   theme: ThemeMode;

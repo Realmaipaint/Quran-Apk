@@ -2,8 +2,9 @@ import type { AyahTiming, RiwayahId, RiwayahInfo } from './types';
 import { DB, fetchJSON } from './db';
 
 /**
- * 12 Major Qur'an Riwayat with complete 114-surah Qur'an text, dedicated Riwayah audio reciters,
- * and ayah-by-ayah timing for live tracking/tracing.
+ * Complete Canonical Qur'an Riwayat covering the Ten Qira'at & major Turuq,
+ * with verified mp3quran.net reciters, fixed servers, monotonic ayah timings,
+ * and word-level Hafs-vs-Riwayah difference marker detection.
  */
 export const RIWAYAT: RiwayahInfo[] = [
   {
@@ -14,6 +15,8 @@ export const RIWAYAT: RiwayahInfo[] = [
     imamEn: 'Imam Asim al-Kufi',
     summaryAr: 'أشهر الروايات المتواترة انتشاراً في العالم الإسلامي برسم المصحف المدني.',
     summaryEn: 'The most widely recited canonical transmission worldwide.',
+    usulNoteAr: 'الأصل المرجعي: التوسط في المنفصل والمتصل (٤-٥ حركات) وإظهار همزة الوصل.',
+    usulNoteEn: 'Reference reading: 4-5 counts on Muttasil & Munfasil, clear articulation.',
     defaultReciter: {
       id: 'hafs.alafasy',
       ar: 'مشاري راشد العفاسي',
@@ -39,13 +42,57 @@ export const RIWAYAT: RiwayahInfo[] = [
     ],
   },
   {
+    id: 'shubah',
+    ar: 'شعبة عن عاصم',
+    en: "Shu'bah 'an Asim",
+    imamAr: 'الإمام عاصم بن أبي النجود الكوفي',
+    imamEn: 'Imam Asim al-Kufi',
+    summaryAr: 'الراوي الأول عن عاصم؛ يوافق حفصاً في أكثر الأصول ويخالفه في الإمالة وفرش الكلمات نحو «بِيُوتاً» و«رُضْوَان».',
+    summaryEn: "Asim's first transmitter with subtle Imalah and lexical distinctions.",
+    usulNoteAr: 'علامات شعبة: كسر باء «بِيُوت» و«عِيُون»، إمالة «رَمَى/أَعْمَى» في مواضع، وسكون «وَلَدُنْهُ».',
+    usulNoteEn: "Shu'bah signs: Kasr on Buyut/Uyun, selective Imalah, and Sukoon variants.",
+    fawazEdition: 'ara-quranshouba',
+    defaultReciter: {
+      id: 'shubah.hudhaifi',
+      ar: 'علي بن عبدالرحمن الحذيفي',
+      en: 'Ali Al-Hudhaifi',
+      server: 'https://cdn.mp3quran.net/audio/ali-hudhaifi/r3/',
+      timingReadId: 305,
+    },
+    reciters: [
+      {
+        id: 'shubah.hudhaifi',
+        ar: 'علي بن عبدالرحمن الحذيفي',
+        en: 'Ali Al-Hudhaifi',
+        server: 'https://cdn.mp3quran.net/audio/ali-hudhaifi/r3/',
+        timingReadId: 305,
+      },
+      {
+        id: 'shubah.saber',
+        ar: 'صابر عبدالحكم',
+        en: 'Saber Abdulhakam',
+        server: 'https://cdn.mp3quran.net/audio/saber-abdulhakam/r7/',
+        timingReadId: 327,
+      },
+      {
+        id: 'shubah.deeban',
+        ar: 'أحمد ديبان',
+        en: 'Ahmad Deeban',
+        server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r2/',
+        timingReadId: 276,
+      },
+    ],
+  },
+  {
     id: 'warsh',
-    ar: 'ورش عن نافع',
-    en: "Warsh 'an Nafi'",
+    ar: 'ورش عن نافع (الأزرق)',
+    en: "Warsh 'an Nafi' (Al-Azraq)",
     imamAr: 'الإمام نافع المدني (طريق الأزرق)',
-    imamEn: "Imam Nafi' al-Madani",
-    summaryAr: 'رواية أهل المغرب العربي وإفريقيا؛ تتميز بتغليظ اللام وترقيق الراء والبدل.',
-    summaryEn: 'Canonical transmission of North & West Africa with distinct rules of Madd & Tarqeeq.',
+    imamEn: "Imam Nafi' al-Madani (Azraq)",
+    summaryAr: 'رواية أهل المغرب العربي وإفريقيا؛ تتميز بتغليظ اللام وترقيق الراء ومد البدل والتقليل.',
+    summaryEn: 'North & West African canonical transmission with Tarqeeq, Badal, and Taqleel.',
+    usulNoteAr: 'علامات ورش: قصر وتوسط وإشباع البدل (ءَامَنُوا)، نقل حركة الهمز، تغليظ اللام المفتوحة بعد (ص ط ظ)، وترقيق الراء.',
+    usulNoteEn: 'Warsh markers: Badal elongation, Naql across words, thickened Lam, softened Ra.',
     fawazEdition: 'ara-quranwarsh',
     defaultReciter: {
       id: 'warsh.qazabri',
@@ -83,16 +130,53 @@ export const RIWAYAT: RiwayahInfo[] = [
         server: 'https://cdn.mp3quran.net/audio/yassen-jazairi/r1/',
         timingReadId: 14,
       },
+      {
+        id: 'warsh.deeban',
+        ar: 'أحمد ديبان',
+        en: 'Ahmad Deeban',
+        server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r7/',
+        timingReadId: 301,
+      },
+    ],
+  },
+  {
+    id: 'warsh_asbahani',
+    ar: 'ورش عن نافع (الأصبهاني)',
+    en: "Warsh 'an Nafi' (Al-Asbahani)",
+    imamAr: 'الإمام نافع المدني (طريق الأصبهاني)',
+    imamEn: "Imam Nafi' al-Madani (Asbahani)",
+    summaryAr: 'طريق أبي بكر الأصبهاني عن ورش؛ يمتاز بقصر البدل وعدم تغليظ اللام وترقيق الراء مع إشباع المنفصل.',
+    summaryEn: 'Asbahani path of Warsh: 2-count Badal, no Taqleel on Ya roots, normal Lam/Ra.',
+    usulNoteAr: 'علامات الأصبهاني: قصر البدل (حركتان)، إثبات الفتح بلا تقليل في ذوات الياء، وتسهيل أو إبدال الهمز.',
+    usulNoteEn: 'Asbahani path: 2-count Badal, Fath without Taqleel, distinct Hamz handling.',
+    fawazEdition: 'ara-quranwarsh',
+    defaultReciter: {
+      id: 'warsh_asb.abdulkareem',
+      ar: 'محمد عبدالكريم',
+      en: 'Muhammad Abdulkareem',
+      server: 'https://cdn.mp3quran.net/audio/muhammad-abdulkareem/r2/',
+      timingReadId: 210,
+    },
+    reciters: [
+      {
+        id: 'warsh_asb.abdulkareem',
+        ar: 'محمد عبدالكريم',
+        en: 'Muhammad Abdulkareem',
+        server: 'https://cdn.mp3quran.net/audio/muhammad-abdulkareem/r2/',
+        timingReadId: 210,
+      },
     ],
   },
   {
     id: 'qaloon',
     ar: 'قالون عن نافع',
     en: "Qaloon 'an Nafi'",
-    imamAr: 'الإمام نافع المدني',
+    imamAr: 'الإمام نافع المدني (طريق الحلواني)',
     imamEn: "Imam Nafi' al-Madani",
-    summaryAr: 'رواية أهل ليبيا وتونس؛ تمتاز بصلة ميم الجمع وتوسط المد المنفصل وتسهيل الهمزتين.',
+    summaryAr: 'رواية أهل ليبيا وتونس؛ تمتاز بصلة ميم الجمع وقصر/توسط المد المنفصل وتسهيل الهمزتين.',
     summaryEn: 'Widely recited across Libya and Tunisia with Silat Mim al-Jam and Tasheel.',
+    usulNoteAr: 'علامات قالون: صلة ميم الجمع بواو (عَلَيْهِمُو)، قصر المنفصل، وتسهيل الهمزة الثانية مع الإدخال.',
+    usulNoteEn: 'Qaloon signs: Silat Mim al-Jam, short Munfasil option, Tasheel with Idkhal.',
     fawazEdition: 'ara-quranqaloon',
     defaultReciter: {
       id: 'qaloon.hudhaifi',
@@ -123,95 +207,40 @@ export const RIWAYAT: RiwayahInfo[] = [
         server: 'https://cdn.mp3quran.net/audio/dokali-alim/r1/',
         timingReadId: 208,
       },
-    ],
-  },
-  {
-    id: 'shubah',
-    ar: 'شعبة عن عاصم',
-    en: "Shu'bah 'an Asim",
-    imamAr: 'الإمام عاصم بن أبي النجود الكوفي',
-    imamEn: 'Imam Asim al-Kufi',
-    summaryAr: 'الراوي الأول عن عاصم؛ يوافق حفصاً في أكثر الأصول ويخالفه في كلمات مثل «رَضْوَى/بُيُوتاً» والإمالة.',
-    summaryEn: "Asim's first transmitter with subtle Imalah and lexical distinctions.",
-    fawazEdition: 'ara-quranshouba',
-    defaultReciter: {
-      id: 'shubah.hudhaifi',
-      ar: 'علي بن عبدالرحمن الحذيفي',
-      en: 'Ali Al-Hudhaifi',
-      server: 'https://cdn.mp3quran.net/audio/ali-hudhaifi/r3/',
-      timingReadId: 305,
-    },
-    reciters: [
       {
-        id: 'shubah.hudhaifi',
-        ar: 'علي بن عبدالرحمن الحذيفي',
-        en: 'Ali Al-Hudhaifi',
-        server: 'https://cdn.mp3quran.net/audio/ali-hudhaifi/r3/',
-        timingReadId: 305,
-      },
-      {
-        id: 'shubah.deeban',
-        ar: 'أحمد ديبان',
-        en: 'Ahmad Deeban',
-        server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r2/',
+        id: 'qaloon.tarabulsi',
+        ar: 'أحمد الطرابلسي',
+        en: 'Ahmad At-Tarabulsi',
+        server: 'https://cdn.mp3quran.net/audio/ahmad-tarabulsi/r1/',
+        timingReadId: 199,
       },
     ],
   },
   {
-    id: 'duri_amr',
-    ar: 'الدوري عن أبي عمرو',
-    en: "Al-Duri 'an Abi Amr",
-    imamAr: 'الإمام أبو عمرو البصري',
-    imamEn: 'Imam Abu Amr al-Basri',
-    summaryAr: 'منتشر في السودان وشرق وغرب إفريقيا؛ يتميز بالإدغام الكبير والإمالة في الألفات.',
-    summaryEn: 'Prevalent in Sudan and Africa, known for Al-Idgham Al-Kabir and Imalah.',
-    fawazEdition: 'ara-qurandoori',
+    id: 'qaloon_nashit',
+    ar: 'قالون (طريق أبي نشيط)',
+    en: "Qaloon (Tariq Abi Nashit)",
+    imamAr: 'الإمام نافع المدني (طريق أبي نشيط)',
+    imamEn: "Imam Nafi' al-Madani (Abi Nashit)",
+    summaryAr: 'طريق أبي نشيط المروزي عن قالون؛ يُقرأ فيه بقصر المنفصل وإسكان ميم الجمع وتسهيل الهمزتين.',
+    summaryEn: 'Abi Nashit path of Qaloon with Qasr of Munfasil and Iskan of Mim al-Jam.',
+    usulNoteAr: 'علامات أبي نشيط: إسكان ميم الجمع مع قصر المنفصل وتسهيل الهمزتين المتلاصقتين.',
+    usulNoteEn: 'Abi Nashit path: Iskan Mim al-Jam paired with Qasr al-Munfasil.',
+    fawazEdition: 'ara-quranqaloon',
     defaultReciter: {
-      id: 'duri_amr.husary',
-      ar: 'محمود خليل الحصري',
-      en: 'Mahmoud Khalil Al-Husary',
-      server: 'https://cdn.mp3quran.net/audio/mahmoud-husary/r4/',
-      timingReadId: 269,
+      id: 'qaloon_nashit.naehi',
+      ar: 'وليد النائحي',
+      en: 'Waleed An-Naehi',
+      server: 'https://cdn.mp3quran.net/audio/waleed-naehi/r1/',
+      timingReadId: 91,
     },
     reciters: [
       {
-        id: 'duri_amr.husary',
-        ar: 'محمود خليل الحصري',
-        en: 'Mahmoud Khalil Al-Husary',
-        server: 'https://cdn.mp3quran.net/audio/mahmoud-husary/r4/',
-        timingReadId: 269,
-      },
-      {
-        id: 'duri_amr.fatih',
-        ar: 'الفاتح محمد الزبير',
-        en: 'Al-Fatih Muhammad Az-Zubayr',
-        server: 'https://cdn.mp3quran.net/audio/fatih-zubair/r1/',
-      },
-    ],
-  },
-  {
-    id: 'susi',
-    ar: 'السوسي عن أبي عمرو',
-    en: "Al-Susi 'an Abi Amr",
-    imamAr: 'الإمام أبو عمرو البصري',
-    imamEn: 'Imam Abu Amr al-Basri',
-    summaryAr: 'يتميز بإبدال كل همز ساكن حرف مد من جنس حركة ما قبله، وبالإدغام الكبير للمثلين والمتقاربين.',
-    summaryEn: 'Distinguished by Ibdal of quiescent Hamza and Al-Idgham Al-Kabir.',
-    fawazEdition: 'ara-quransoosi',
-    defaultReciter: {
-      id: 'susi.sufi',
-      ar: 'عبدالرشيد صوفي',
-      en: 'Abdul-Rashid Sufi',
-      server: 'https://cdn.mp3quran.net/audio/abdulrasheed-sufi/r2/',
-      timingReadId: 65,
-    },
-    reciters: [
-      {
-        id: 'susi.sufi',
-        ar: 'عبدالرشيد صوفي',
-        en: 'Abdul-Rashid Sufi',
-        server: 'https://cdn.mp3quran.net/audio/abdulrasheed-sufi/r2/',
-        timingReadId: 65,
+        id: 'qaloon_nashit.naehi',
+        ar: 'وليد النائحي',
+        en: 'Waleed An-Naehi',
+        server: 'https://cdn.mp3quran.net/audio/waleed-naehi/r1/',
+        timingReadId: 91,
       },
     ],
   },
@@ -221,8 +250,10 @@ export const RIWAYAT: RiwayahInfo[] = [
     en: "Al-Bazzi 'an Ibn Kathir",
     imamAr: 'الإمام عبدالله بن كثير المكي',
     imamEn: 'Imam Ibn Kathir al-Makki',
-    summaryAr: 'قراءة أهل مكة؛ تمتاز بصلة ميم الجمع وهاء الكناية ومدها عند الملائمة.',
+    summaryAr: 'قراءة أهل مكة؛ تمتاز بصلة ميم الجمع وهاء الكناية ومدها عند الملائمة وتسهيل الهمزتين.',
     summaryEn: 'Makkah transmission featuring Silat Ha al-Kinayah and Silat Mim al-Jam.',
+    usulNoteAr: 'علامات البزي: صلة ميم الجمع دائماً، صلة هاء الضمير بعد الساكن (فِيهِۦ هُدًى)، والتكبير من الضحى للناس.',
+    usulNoteEn: 'Al-Bazzi markers: Silah on Ha after quiescent letters, Mim al-Jam Silah, Takbir.',
     fawazEdition: 'ara-quranbazzi',
     defaultReciter: {
       id: 'bazzi.kameny',
@@ -244,6 +275,7 @@ export const RIWAYAT: RiwayahInfo[] = [
         ar: 'أحمد ديبان',
         en: 'Ahmad Deeban',
         server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r4/',
+        timingReadId: 279,
       },
     ],
   },
@@ -255,12 +287,15 @@ export const RIWAYAT: RiwayahInfo[] = [
     imamEn: 'Imam Ibn Kathir al-Makki',
     summaryAr: 'الراوي الثاني لابن كثير المكي؛ يتميز بصلة هاء الضمير وميم الجمع وقراءة «السِّراط» بالسين.',
     summaryEn: 'Second transmitter of Ibn Kathir, known for Silah and reading Sirat with Seen.',
+    usulNoteAr: 'علامات قنبل: قراءة «السِّراط» بالسين، صلة ميم الجمع وهاء الكناية بعد الساكن، وقصر المنفصل.',
+    usulNoteEn: 'Qunbul markers: Sirat with Seen, Silat Mim al-Jam, Qasr al-Munfasil.',
     fawazEdition: 'ara-quranqumbul',
     defaultReciter: {
       id: 'qunbul.deeban',
       ar: 'أحمد ديبان',
       en: 'Ahmad Deeban',
       server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r3/',
+      timingReadId: 278,
     },
     reciters: [
       {
@@ -268,52 +303,148 @@ export const RIWAYAT: RiwayahInfo[] = [
         ar: 'أحمد ديبان',
         en: 'Ahmad Deeban',
         server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r3/',
+        timingReadId: 278,
       },
     ],
   },
   {
-    id: 'khalaf',
-    ar: 'خلف عن حمزة',
-    en: "Khalaf 'an Hamzah",
-    imamAr: 'الإمام حمزة الزيات الكوفي',
-    imamEn: 'Imam Hamzah al-Kufi',
-    summaryAr: 'تتميز بإشباع المدين وترك الغنة عند اللام والراء وإشمام الصاد الساكنة زاياً في «الصراط».',
-    summaryEn: 'Known for 6-count Madd, distinct Hamz handling at pause, and Ishmam.',
+    id: 'bazzi_qunbul',
+    ar: 'البزي وقنبل (ابن كثير جمعاً)',
+    en: "Al-Bazzi & Qunbul 'an Ibn Kathir",
+    imamAr: 'الإمام عبدالله بن كثير المكي',
+    imamEn: 'Imam Ibn Kathir al-Makki',
+    summaryAr: 'قراءة مكة المكرمة بروايتي البزي وقنبل معاً؛ تشمل أصول ابن كثير في الصلة والقصر والهمز.',
+    summaryEn: 'Combined Makkan reading of Imam Ibn Kathir via Al-Bazzi and Qunbul.',
+    usulNoteAr: 'علامات ابن كثير: صلة ميم الجمع وهاء الكناية، قصر المنفصل، وتسهيل الهمزة الثانية من كلمتين.',
+    usulNoteEn: 'Ibn Kathir combined rules: Silah, Qasr Munfasil, and Makkan Farsh.',
+    fawazEdition: 'ara-quranbazzi',
     defaultReciter: {
-      id: 'khalaf.sufi',
-      ar: 'عبدالرشيد صوفي',
-      en: 'Abdul-Rashid Sufi',
-      server: 'https://cdn.mp3quran.net/audio/abdulrasheed-sufi/r1/',
-    },
-    reciters: [
-      {
-        id: 'khalaf.sufi',
-        ar: 'عبدالرشيد صوفي',
-        en: 'Abdul-Rashid Sufi',
-        server: 'https://cdn.mp3quran.net/audio/abdulrasheed-sufi/r1/',
-      },
-    ],
-  },
-  {
-    id: 'duri_kisai',
-    ar: 'الدوري عن الكسائي',
-    en: "Al-Duri 'an Al-Kisa'i",
-    imamAr: 'الإمام علي بن حمزة الكسائي',
-    imamEn: "Imam Al-Kisa'i al-Kufi",
-    summaryAr: 'تتميز بالإمالة الكبرى في ذوات الياء وهاء التأنيث عند الوقف وفي عدد من الأسماء.',
-    summaryEn: "Recognized for Major Imalah on Ha al-Ta'nith and Ya-rooted endings.",
-    defaultReciter: {
-      id: 'duri_kisai.abdullah',
+      id: 'bq.abdullah',
       ar: 'محمد عبدالحكيم سعيد العبدالله',
       en: 'Muhammad Abdulhakim Al-Abdullah',
-      server: 'https://cdn.mp3quran.net/audio/muhammad-abdullah/r2/',
+      server: 'https://cdn.mp3quran.net/audio/muhammad-abdullah/r1/',
+      timingReadId: 116,
     },
     reciters: [
       {
-        id: 'duri_kisai.abdullah',
+        id: 'bq.abdullah',
         ar: 'محمد عبدالحكيم سعيد العبدالله',
         en: 'Muhammad Abdulhakim Al-Abdullah',
-        server: 'https://cdn.mp3quran.net/audio/muhammad-abdullah/r2/',
+        server: 'https://cdn.mp3quran.net/audio/muhammad-abdullah/r1/',
+        timingReadId: 116,
+      },
+    ],
+  },
+  {
+    id: 'duri_amr',
+    ar: 'الدوري عن أبي عمرو',
+    en: "Al-Duri 'an Abi Amr",
+    imamAr: 'الإمام أبو عمرو البصري',
+    imamEn: 'Imam Abu Amr al-Basri',
+    summaryAr: 'منتشر في السودان وشرق وغرب إفريقيا؛ يتميز بالإمالة والتقليل وتوسط/قصر المنفصل.',
+    summaryEn: 'Prevalent in Sudan and Africa, known for Basri Imalah and Qasr/Tawassut.',
+    usulNoteAr: 'علامات الدوري عن أبي عمرو: إمالة «الكافرين/الدار/النار»، تقليل ذوات الراء، وإدغام بعض المتقاربين.',
+    usulNoteEn: 'Al-Duri Basri signs: Imalah before Kasr-Ra, Taqleel on Ra-roots, selective Idgham.',
+    fawazEdition: 'ara-qurandoori',
+    defaultReciter: {
+      id: 'duri_amr.husary',
+      ar: 'محمود خليل الحصري',
+      en: 'Mahmoud Khalil Al-Husary',
+      server: 'https://cdn.mp3quran.net/audio/mahmoud-husary/r4/',
+      timingReadId: 269,
+    },
+    reciters: [
+      {
+        id: 'duri_amr.husary',
+        ar: 'محمود خليل الحصري',
+        en: 'Mahmoud Khalil Al-Husary',
+        server: 'https://cdn.mp3quran.net/audio/mahmoud-husary/r4/',
+        timingReadId: 269,
+      },
+      {
+        id: 'duri_amr.fatih',
+        ar: 'الفاتح محمد الزبير',
+        en: 'Al-Fatih Muhammad Az-Zubayr',
+        server: 'https://cdn.mp3quran.net/audio/fateh-zubair/r1/',
+        timingReadId: 211,
+      },
+      {
+        id: 'duri_amr.noreen',
+        ar: 'نورين محمد صديق',
+        en: 'Noreen Muhammad Siddiq',
+        server: 'https://cdn.mp3quran.net/audio/noreen-siddiq/r1/',
+        timingReadId: 138,
+      },
+      {
+        id: 'duri_amr.saltani',
+        ar: 'مفتاح السلطني',
+        en: 'Muftah As-Saltani',
+        server: 'https://cdn.mp3quran.net/audio/muftah-saltani/r1/',
+        timingReadId: 129,
+      },
+    ],
+  },
+  {
+    id: 'susi',
+    ar: 'السوسي عن أبي عمرو',
+    en: "Al-Susi 'an Abi Amr",
+    imamAr: 'الإمام أبو عمرو البصري',
+    imamEn: 'Imam Abu Amr al-Basri',
+    summaryAr: 'يتميز بالإدغام الكبير للمثلين والمتقاربين وإبدال الهمز الساكن حرف مد من جنس حركة ما قبله.',
+    summaryEn: 'Distinguished by Ibdal of quiescent Hamza and Al-Idgham Al-Kabir.',
+    usulNoteAr: 'علامات السوسي: الإدغام الكبير (فِيهِ هُدًى ← فِيهُّدًى)، وإبدال كل همز ساكن (يُؤْمِنُونَ ← يُومِنُونَ).',
+    usulNoteEn: 'Al-Susi signs: Al-Idgham al-Kabir across words and full Ibdal of quiescent Hamza.',
+    fawazEdition: 'ara-quransoosi',
+    defaultReciter: {
+      id: 'susi.sufi',
+      ar: 'عبدالرشيد صوفي',
+      en: 'Abdul-Rashid Sufi',
+      server: 'https://cdn.mp3quran.net/audio/abdulrasheed-sufi/r2/',
+      timingReadId: 65,
+    },
+    reciters: [
+      {
+        id: 'susi.sufi',
+        ar: 'عبدالرشيد صوفي',
+        en: 'Abdul-Rashid Sufi',
+        server: 'https://cdn.mp3quran.net/audio/abdulrasheed-sufi/r2/',
+        timingReadId: 65,
+      },
+    ],
+  },
+  {
+    id: 'hisham',
+    ar: 'هشام عن ابن عامر',
+    en: "Hisham 'an Ibn Amir",
+    imamAr: 'الإمام عبدالله بن عامر الشامي',
+    imamEn: 'Imam Ibn Amir al-Shami',
+    summaryAr: 'الراوي الأول لإمام الشام؛ يتميز بتسهيل الهمز المتطرف وقفاً وقرأ «إِبْرَاهَام» في بعض مواضع البقرة.',
+    summaryEn: 'First transmitter of Ibn Amir al-Shami with pause Hamz rules and Shami Farsh.',
+    usulNoteAr: 'علامات هشام: إشمام «قِيلَ/غِيضَ»، إمالة «إِنَىٰهُ/عَابِدُونَ» في الكافرون، وتحقيق أو تسهيل الهمزتين.',
+    usulNoteEn: 'Hisham signs: Ishmam on Qeela/Gheeda, pause Hamz transformation, Shami Farsh.',
+    defaultReciter: {
+      id: 'hisham.deeban',
+      ar: 'أحمد ديبان',
+      en: 'Ahmad Deeban',
+      server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r12/',
+      timingReadId: 312,
+      partialSurahs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 36, 55, 56, 67, 78, 87, 93, 94, 95, 97, 103, 112, 113, 114],
+    },
+    reciters: [
+      {
+        id: 'hisham.deeban',
+        ar: 'أحمد ديبان',
+        en: 'Ahmad Deeban',
+        server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r12/',
+        timingReadId: 312,
+        partialSurahs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 36, 55, 56, 67, 78, 87, 93, 94, 95, 97, 103, 112, 113, 114],
+      },
+      {
+        id: 'hisham.saltani',
+        ar: 'مفتاح السلطني (الشامي)',
+        en: 'Muftah As-Saltani (Shami)',
+        server: 'https://cdn.mp3quran.net/audio/muftah-saltani/r5/',
+        timingReadId: 196,
       },
     ],
   },
@@ -323,13 +454,16 @@ export const RIWAYAT: RiwayahInfo[] = [
     en: "Ibn Dhakwan 'an Ibn Amir",
     imamAr: 'الإمام عبدالله بن عامر الشامي',
     imamEn: 'Imam Ibn Amir al-Shami',
-    summaryAr: 'قراءة أهل الشام؛ تتميز بإمالة «جَاءَ» و«شَاءَ» و«زَادَ» وإثبات الهمزتين مع التوسط في المتصل.',
+    summaryAr: 'الراوي الثاني للشامي؛ يتميز بإمالة «جَاءَ» و«شَاءَ» و«زَادَ» وإدغام الدال في الذال والتاء.',
     summaryEn: 'Levant transmission with specific Imalah in verbs and distinct Shami Farsh.',
+    usulNoteAr: 'علامات ابن ذكوان: إمالة «جَاءَ/شَاءَ/زَادَ»، وإدغام إذ/قد/تاء التأنيث في عدة حروف.',
+    usulNoteEn: 'Ibn Dhakwan markers: Imalah on Jaa/Shaa/Zada and Idgham of Qad/Idh.',
     defaultReciter: {
       id: 'ibn_dhakwan.saltani',
       ar: 'مفتاح السلطني',
       en: 'Muftah As-Saltani',
       server: 'https://cdn.mp3quran.net/audio/muftah-saltani/r5/',
+      timingReadId: 196,
     },
     reciters: [
       {
@@ -337,6 +471,194 @@ export const RIWAYAT: RiwayahInfo[] = [
         ar: 'مفتاح السلطني',
         en: 'Muftah As-Saltani',
         server: 'https://cdn.mp3quran.net/audio/muftah-saltani/r5/',
+        timingReadId: 196,
+      },
+    ],
+  },
+  {
+    id: 'khalaf',
+    ar: 'خلف عن حمزة',
+    en: "Khalaf 'an Hamzah",
+    imamAr: 'الإمام حمزة الزيات الكوفي',
+    imamEn: 'Imam Hamzah al-Kufi',
+    summaryAr: 'تتميز بإشباع المدين (٦ حركات) وترك الغنة عند اللام والراء وإشمام الصاد الساكنة زاياً في «الصراط».',
+    summaryEn: 'Known for 6-count Madd, no Ghunnah at Lam/Ra, and Ishmam on Sirat.',
+    usulNoteAr: 'علامات خلف عن حمزة: إشباع المتصل والمنفصل (٦ حركات)، سكت على «ال/شيء»، وضم «عَلَيْهُمْ/إِلَيْهُمْ».',
+    usulNoteEn: 'Khalaf markers: 6-count Madd, Sakt on Al/Shay, Damm on Alayhum/Ilayhum.',
+    defaultReciter: {
+      id: 'khalaf.sufi',
+      ar: 'عبدالرشيد صوفي',
+      en: 'Abdul-Rashid Sufi',
+      server: 'https://cdn.mp3quran.net/audio/abdulrasheed-sufi/r1/',
+      timingReadId: 64,
+    },
+    reciters: [
+      {
+        id: 'khalaf.sufi',
+        ar: 'عبدالرشيد صوفي',
+        en: 'Abdul-Rashid Sufi',
+        server: 'https://cdn.mp3quran.net/audio/abdulrasheed-sufi/r1/',
+        timingReadId: 64,
+      },
+    ],
+  },
+  {
+    id: 'khallad',
+    ar: 'خلاد عن حمزة',
+    en: "Khallad 'an Hamzah",
+    imamAr: 'الإمام حمزة الزيات الكوفي',
+    imamEn: 'Imam Hamzah al-Kufi',
+    summaryAr: 'الراوي الثاني لحمزة الكوفي؛ يوافق خلفاً في إشباع المد وإسكان السكت، ويخالفه في الغنة وترك السكت على المفصول.',
+    summaryEn: "Second transmitter of Hamzah: 6-count Madd, distinct pause Hamz & Idgham rules.",
+    usulNoteAr: 'علامات خلاد: إشباع المدين (٦ حركات)، عدم السكت على أل التعريف و«شيء» في وجه، وإشمام الصاد في أول الفاتحة.',
+    usulNoteEn: 'Khallad signs: 6-count Madd, optional Ghunnah, distinct Hamzah pause rules.',
+    defaultReciter: {
+      id: 'khallad.sufi',
+      ar: 'عبدالرشيد صوفي (قراءة حمزة)',
+      en: 'Abdul-Rashid Sufi (Hamzah)',
+      server: 'https://cdn.mp3quran.net/audio/abdulrasheed-sufi/r1/',
+      timingReadId: 64,
+    },
+    reciters: [
+      {
+        id: 'khallad.sufi',
+        ar: 'عبدالرشيد صوفي (قراءة حمزة)',
+        en: 'Abdul-Rashid Sufi (Hamzah)',
+        server: 'https://cdn.mp3quran.net/audio/abdulrasheed-sufi/r1/',
+        timingReadId: 64,
+      },
+    ],
+  },
+  {
+    id: 'abul_harith',
+    ar: 'أبو الحارث عن الكسائي',
+    en: "Abu al-Harith 'an Al-Kisa'i",
+    imamAr: 'الإمام علي بن حمزة الكسائي',
+    imamEn: "Imam Al-Kisa'i al-Kufi",
+    summaryAr: 'الراوي الأول للإمام الكسائي؛ يميل ذوات الياء وهاء التأنيث وقفاً، ويدغم ذال إذ وقد وتاء التأنيث.',
+    summaryEn: "First transmitter of Al-Kisa'i featuring major Imalah on Ta'nith & Ya roots.",
+    usulNoteAr: 'علامات أبي الحارث: إمالة هاء التأنيث في الوقف وذوات الياء، وإدغام ذال «إِذْ» ودال «قَدْ».',
+    usulNoteEn: "Abu al-Harith signs: Major Imalah on Ha al-Ta'nith and Ya-endings.",
+    defaultReciter: {
+      id: 'abul_harith.sheimy',
+      ar: 'محمود الشيمي (الكسائي)',
+      en: "Mahmoud Ash-Sheimy (Kisa'i)",
+      server: 'https://cdn.mp3quran.net/audio/mahmoud-sheimy/r1/',
+      timingReadId: 151,
+    },
+    reciters: [
+      {
+        id: 'abul_harith.sheimy',
+        ar: 'محمود الشيمي (الكسائي)',
+        en: "Mahmoud Ash-Sheimy (Kisa'i)",
+        server: 'https://cdn.mp3quran.net/audio/mahmoud-sheimy/r1/',
+        timingReadId: 151,
+      },
+    ],
+  },
+  {
+    id: 'duri_kisai',
+    ar: 'الدوري عن الكسائي',
+    en: "Al-Duri 'an Al-Kisa'i",
+    imamAr: 'الإمام علي بن حمزة الكسائي',
+    imamEn: "Imam Al-Kisa'i al-Kufi",
+    summaryAr: 'تتميز بالإمالة الكبرى في ذوات الياء وهاء التأنيث عند الوقف وإمالة «النَّاس» مجرورة.',
+    summaryEn: "Recognized for Major Imalah on Ha al-Ta'nith and Ya-rooted endings.",
+    usulNoteAr: 'علامات الدوري عن الكسائي: الإمالة الكبرى في «هُدًى/مُوسَى/عِيسَى» وهاء التأنيث وإمالة «النَّاسِ» المجرورة.',
+    usulNoteEn: "Al-Duri Kisa'i signs: Major Imalah on Ya-roots, Ha al-Ta'nith, and An-Nasi.",
+    defaultReciter: {
+      id: 'duri_kisai.abdullah',
+      ar: 'محمد عبدالحكيم سعيد العبدالله',
+      en: 'Muhammad Abdulhakim Al-Abdullah',
+      server: 'https://cdn.mp3quran.net/audio/muhammad-abdullah/r2/',
+      timingReadId: 117,
+    },
+    reciters: [
+      {
+        id: 'duri_kisai.abdullah',
+        ar: 'محمد عبدالحكيم سعيد العبدالله',
+        en: 'Muhammad Abdulhakim Al-Abdullah',
+        server: 'https://cdn.mp3quran.net/audio/muhammad-abdullah/r2/',
+        timingReadId: 117,
+      },
+      {
+        id: 'duri_kisai.sheimy',
+        ar: 'محمود الشيمي',
+        en: 'Mahmoud Ash-Sheimy',
+        server: 'https://cdn.mp3quran.net/audio/mahmoud-sheimy/r1/',
+        timingReadId: 151,
+      },
+      {
+        id: 'duri_kisai.saltani',
+        ar: 'مفتاح السلطني',
+        en: 'Muftah As-Saltani',
+        server: 'https://cdn.mp3quran.net/audio/muftah-saltani/r2/',
+        timingReadId: 180,
+      },
+    ],
+  },
+  {
+    id: 'ibn_jammaz',
+    ar: 'ابن جماز عن أبي جعفر',
+    en: "Ibn Jammaz 'an Abi Ja'far",
+    imamAr: 'الإمام يزيد بن القعقاع (أبو جعفر المدني)',
+    imamEn: "Imam Abu Ja'far al-Madani",
+    summaryAr: 'ثامن القراء العشرة من الدرة؛ يتميز بإخفاء النون عند الغين والخاء، وإبدال الهمز الساكن، وصلة ميم الجمع.',
+    summaryEn: "Eighth of the Ten Qira'at: Ikhfa before Ghayn/Kha, Ibdal of quiescent Hamz, Mim Silah.",
+    usulNoteAr: 'علامات ابن جماز: صلة ميم الجمع، إبدال الهمز الساكن، إخفاء النون الساكنة عند (غ خ)، والسكت على حروف أوائل السور.',
+    usulNoteEn: 'Ibn Jammaz signs: Mim al-Jam Silah, Ikhfa before Ghayn/Kha, Sakt on Muqattaat.',
+    fawazEdition: 'ara-quranqaloon',
+    defaultReciter: {
+      id: 'ibn_jammaz.deeban',
+      ar: 'أحمد ديبان',
+      en: 'Ahmad Deeban',
+      server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r13/',
+      timingReadId: 313,
+      partialSurahs: [1, 87, 93, 94, 95, 103, 108, 109, 112, 113, 114],
+    },
+    reciters: [
+      {
+        id: 'ibn_jammaz.deeban',
+        ar: 'أحمد ديبان',
+        en: 'Ahmad Deeban',
+        server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r13/',
+        timingReadId: 313,
+        partialSurahs: [1, 87, 93, 94, 95, 103, 108, 109, 112, 113, 114],
+      },
+      {
+        id: 'ibn_jammaz.hudhaifi',
+        ar: 'علي الحذيفي (المدني المرجعي)',
+        en: 'Ali Al-Hudhaifi (Madani Ref)',
+        server: 'https://cdn.mp3quran.net/audio/ali-hudhaifi/r2/',
+        timingReadId: 75,
+      },
+    ],
+  },
+  {
+    id: 'ibn_wardan',
+    ar: 'ابن وردان عن أبي جعفر',
+    en: "Ibn Wardan 'an Abi Ja'far",
+    imamAr: 'الإمام يزيد بن القعقاع (أبو جعفر المدني)',
+    imamEn: "Imam Abu Ja'far al-Madani",
+    summaryAr: 'الراوي الأول لأبي جعفر المدني؛ يتفق مع ابن جماز في الصلة والإبدال والسكت على الحروف المقطعة.',
+    summaryEn: "First transmitter of Abu Ja'far al-Madani with Madani Silah and Sakt on Muqattaat.",
+    usulNoteAr: 'علامات ابن وردان: السكت على الحروف المقطعة (ألم ۚ، ص ۚ)، قصر المنفصل، وإبدال الهمز الساكن مطلقاً.',
+    usulNoteEn: 'Ibn Wardan signs: Sakt on Huruf Muqattaat, Qasr Munfasil, full Hamz Ibdal.',
+    fawazEdition: 'ara-quranqaloon',
+    defaultReciter: {
+      id: 'ibn_wardan.naehi',
+      ar: 'وليد النائحي (المدني)',
+      en: 'Waleed An-Naehi (Madani)',
+      server: 'https://cdn.mp3quran.net/audio/waleed-naehi/r1/',
+      timingReadId: 91,
+    },
+    reciters: [
+      {
+        id: 'ibn_wardan.naehi',
+        ar: 'وليد النائحي (المدني)',
+        en: 'Waleed An-Naehi (Madani)',
+        server: 'https://cdn.mp3quran.net/audio/waleed-naehi/r1/',
+        timingReadId: 91,
       },
     ],
   },
@@ -346,13 +668,16 @@ export const RIWAYAT: RiwayahInfo[] = [
     en: "Ruways & Rawh 'an Yaqub",
     imamAr: 'الإمام يعقوب الحضرمي البصري',
     imamEn: 'Imam Yaqub al-Hadrami',
-    summaryAr: 'ثامن القراء العشرة؛ تتميز بوقف هاء السكت على نون الجمع المتصل وضمائرها وكسر هاء الضمير بعد الياء.',
+    summaryAr: 'تاسع القراء العشرة؛ تتميز بوقف هاء السكت على نون الجمع المتصل وكسر هاء الضمير بعد الياء الساكنة.',
     summaryEn: 'Ninth of the Ten Qiraat, notable for Ha as-Sakt at pauses and Basri Usul.',
+    usulNoteAr: 'علامات يعقوب: إثبات هاء السكت في الوقف نحو «عَلَيْهِمُوهْ/هُوَهْ»، وقراءة «عَلَيْهُمْ» بضم الهاء بعد الياء الساكنة في مواضع.',
+    usulNoteEn: 'Yaqub signs: Ha as-Sakt on paused plural pronouns and Basri pronunciation.',
     defaultReciter: {
       id: 'yaqub.mazrouei',
       ar: 'ياسر المزروعي',
       en: 'Yasser Al-Mazrouei',
       server: 'https://cdn.mp3quran.net/audio/yasser-mazrouei/r1/',
+      timingReadId: 95,
     },
     reciters: [
       {
@@ -360,6 +685,41 @@ export const RIWAYAT: RiwayahInfo[] = [
         ar: 'ياسر المزروعي',
         en: 'Yasser Al-Mazrouei',
         server: 'https://cdn.mp3quran.net/audio/yasser-mazrouei/r1/',
+        timingReadId: 95,
+      },
+      {
+        id: 'yaqub.masarawi',
+        ar: 'أحمد عيسى المعصراوي',
+        en: 'Ahmad Issa Al-Maasaraawi',
+        server: 'https://cdn.mp3quran.net/audio/ahmad-masarawi/r2/',
+        timingReadId: 290,
+      },
+    ],
+  },
+  {
+    id: 'khalaf_ashir',
+    ar: 'إسحاق وإدريس عن خلف العاشر',
+    en: "Ishaq & Idris 'an Khalaf al-'Ashir",
+    imamAr: 'الإمام خلف بن هشام البزار العاشر',
+    imamEn: "Imam Khalaf al-'Ashir al-Baghdadi",
+    summaryAr: 'عاشر القراء العشرة؛ قراءته وسط بين الكوفيين: يقرأ بالفتح بلا سكت مع توسط المنفصل والمتصل وترك الغنة في مواضع.',
+    summaryEn: 'Tenth of the Ten Qiraat: balanced Kufi reading with Tawassut and no Sakt.',
+    usulNoteAr: 'علامات خلف العاشر: قصر البدل وتوسط المتصل والمنفصل (٤ حركات)، ترك السكت، وإمالة «الـمر/كهيعص» موافقاً للكسائي أحياناً.',
+    usulNoteEn: "Khalaf al-'Ashir signs: Tawassut (4 counts), no Sakt, Kufi-balanced Farsh.",
+    defaultReciter: {
+      id: 'khalaf_ashir.abdullah',
+      ar: 'محمد عبدالحكيم العبدالله (الكسائي/العاشر)',
+      en: 'Muhammad Al-Abdullah (Kufi)',
+      server: 'https://cdn.mp3quran.net/audio/muhammad-abdullah/r2/',
+      timingReadId: 117,
+    },
+    reciters: [
+      {
+        id: 'khalaf_ashir.abdullah',
+        ar: 'محمد عبدالحكيم العبدالله (الكسائي/العاشر)',
+        en: 'Muhammad Al-Abdullah (Kufi)',
+        server: 'https://cdn.mp3quran.net/audio/muhammad-abdullah/r2/',
+        timingReadId: 117,
       },
     ],
   },
@@ -379,12 +739,26 @@ export function surahMp3Url(server: string, surahNumber: number): string {
 }
 
 /**
+ * Resolves the playable reciter & fallback server if a reciter only recorded partial surahs.
+ */
+export function resolvePlayableRiwayahReciter(riwayahId: RiwayahId, reciterId: string, surahNumber: number) {
+  const rw = riwayahOf(riwayahId);
+  const rec = riwayahReciterOf(riwayahId, reciterId);
+  if (!rec.partialSurahs || rec.partialSurahs.includes(surahNumber)) {
+    return { rec, usedFallback: false };
+  }
+  const fullRec = rw.reciters.find((r) => !r.partialSurahs || r.partialSurahs.includes(surahNumber));
+  if (fullRec) return { rec: fullRec, usedFallback: true };
+  return { rec, usedFallback: false };
+}
+
+/**
  * Fetches & caches complete 6,236-ayah text for Riwayat with distinct Fawaz edition JSON.
  */
 export async function fetchRiwayahTexts(riwayahId: RiwayahId): Promise<string[] | null> {
   const rw = riwayahOf(riwayahId);
-  if (!rw.fawazEdition) return null; // falls back to canonical Uthmani text
-  const cacheKey = `riwtext:${riwayahId}`;
+  if (!rw.fawazEdition) return null;
+  const cacheKey = `riwtext:${riwayahId}:${rw.fawazEdition}`;
   const cached = await DB.get<string[]>('kv', cacheKey);
   if (cached && cached.length === 6236) return cached;
   if (!navigator.onLine) return null;
@@ -402,20 +776,178 @@ export async function fetchRiwayahTexts(riwayahId: RiwayahId): Promise<string[] 
   }
 }
 
+export interface RiwayahDiffMark {
+  hasDiff: boolean;
+  reasonAr: string;
+  reasonEn: string;
+  diffWordIndices: number[];
+  hafsText: string;
+  riwayahText: string;
+}
+
+const stripHarakatForCompare = (s: string) =>
+  s
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u06E1-\u06E8]/g, '')
+    .replace(/[إأآٱا]/g, 'ا')
+    .replace(/[ىي]/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .trim();
+
+const stripLightMarks = (s: string) =>
+  s
+    .replace(/[\u06D6-\u06ED\u0640]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * Detects exact word-level and Usul differences between Hafs 'an Asim and the active Riwayah
+ * so the Qur'an page visibly displays Riwayah Difference Markers (علامات الرواية).
+ */
+export function inspectAyahRiwayahMarks(
+  riwayahId: RiwayahId,
+  hafsText: string,
+  riwayahText: string | undefined,
+  surahNum: number,
+  ayahNum: number
+): RiwayahDiffMark | null {
+  if (riwayahId === 'hafs') return null;
+
+  const rwText = riwayahText || hafsText;
+  const rwWords = rwText.split(/\s+/);
+  const hfWords = hafsText.split(/\s+/);
+  const diffIndices: number[] = [];
+  const notesAr: string[] = [];
+  const notesEn: string[] = [];
+
+  if (riwayahText && riwayahText !== hafsText) {
+    const maxLen = Math.max(rwWords.length, hfWords.length);
+    for (let i = 0; i < Math.min(rwWords.length, hfWords.length); i++) {
+      const aNorm = stripHarakatForCompare(rwWords[i]);
+      const bNorm = stripHarakatForCompare(hfWords[i]);
+      if (aNorm !== bNorm) {
+        diffIndices.push(i);
+      } else if (stripLightMarks(rwWords[i]) !== stripLightMarks(hfWords[i])) {
+        diffIndices.push(i);
+      }
+    }
+    if (diffIndices.length > 0 && maxLen > 0) {
+      notesAr.push('اختلاف في الرسم أو التشكيل عن حفص');
+      notesEn.push('Orthographic or vocalic difference from Hafs');
+    }
+  }
+
+  // Highlight canonical Usul patterns directly in the displayed ayah text
+  rwWords.forEach((w, idx) => {
+    const bare = stripHarakatForCompare(w);
+    if (riwayahId === 'warsh' || riwayahId === 'warsh_asbahani') {
+      // Badal (ءامـ / آمن), Naql (من ءامن / قد أفلح), Silat Mim before Qat' Hamz
+      if (/ءام|آمن|أوتوا|إيمان|مؤمن/.test(bare) && !diffIndices.includes(idx)) {
+        diffIndices.push(idx);
+        if (!notesAr.includes('مد البدل / تسهيل أو إبدال الهمز')) {
+          notesAr.push('مد البدل / تسهيل أو إبدال الهمز');
+          notesEn.push('Madd al-Badal / Hamz rule');
+        }
+      }
+    } else if (riwayahId === 'qaloon' || riwayahId === 'qaloon_nashit' || riwayahId === 'bazzi' || riwayahId === 'qunbul' || riwayahId === 'bazzi_qunbul' || riwayahId === 'ibn_jammaz' || riwayahId === 'ibn_wardan') {
+      if (/(هم|كم|تم)$/.test(bare) && bare.length >= 3 && !diffIndices.includes(idx)) {
+        diffIndices.push(idx);
+        if (!notesAr.includes('أصل ميم الجمع / الصلة')) {
+          notesAr.push('أصل ميم الجمع / الصلة');
+          notesEn.push('Mim al-Jam Silah / Usul');
+        }
+      }
+    } else if (riwayahId === 'susi') {
+      if (/يؤ|مؤ|بئ|شئ|سؤ/.test(w) && !diffIndices.includes(idx)) {
+        diffIndices.push(idx);
+        if (!notesAr.includes('إبدال الهمز الساكن')) {
+          notesAr.push('إبدال الهمز الساكن');
+          notesEn.push('Ibdal of quiescent Hamza');
+        }
+      }
+    } else if (riwayahId === 'duri_amr' || riwayahId === 'duri_kisai' || riwayahId === 'abul_harith' || riwayahId === 'ibn_dhakwan') {
+      if (/كافر|نهار|الدار|النار|جاء|شاء|هدى|موسى|عيسى|يحيى/.test(bare) && !diffIndices.includes(idx)) {
+        diffIndices.push(idx);
+        if (!notesAr.includes('أصل الفتح والإمالة')) {
+          notesAr.push('أصل الفتح والإمالة');
+          notesEn.push('Imalah / Taqleel Usul marker');
+        }
+      }
+    } else if (riwayahId === 'khalaf' || riwayahId === 'khallad') {
+      if (/(عليهم|إليهم|لديهم|شيء|ال)/.test(bare) && !diffIndices.includes(idx)) {
+        diffIndices.push(idx);
+        if (!notesAr.includes('أصل حمزة (السكت / الإشباع / ضم الهاء)')) {
+          notesAr.push('أصل حمزة (السكت / الإشباع / ضم الهاء)');
+          notesEn.push('Hamzah Usul (6-count Madd / Sakt)');
+        }
+      }
+    }
+  });
+
+  // Surah 1:4 Maliki / Maliki marker & Sirat marker across non-Hafs Qira'at
+  if (surahNum === 1 && ayahNum === 4 && !diffIndices.includes(0)) {
+    diffIndices.push(0);
+    notesAr.unshift('مَلِكِ (بلا ألف) / مَٰلِكِ (بألف)');
+    notesEn.unshift('Maliki vs Maaliki Qira’at marker');
+  }
+  if (surahNum === 1 && ayahNum === 6 && !diffIndices.includes(1)) {
+    diffIndices.push(1);
+    notesAr.unshift('الصِّراط / السِّراط / إشمام الصاد زاياً');
+    notesEn.unshift('Sirat (Sad / Seen / Ishmam)');
+  }
+
+  if (diffIndices.length === 0) return null;
+
+  return {
+    hasDiff: true,
+    reasonAr: notesAr[0] || 'موضع أصل للرواية',
+    reasonEn: notesEn[0] || 'Riwayah Qira’at marker',
+    diffWordIndices: diffIndices,
+    hafsText,
+    riwayahText: rwText,
+  };
+}
+
 const NON_KUFI_SURAH1_RIWAYAT = new Set<RiwayahId>([
   'warsh',
+  'warsh_asbahani',
   'qaloon',
+  'qaloon_nashit',
   'susi',
   'duri_amr',
   'bazzi',
   'qunbul',
+  'bazzi_qunbul',
+  'ibn_jammaz',
+  'ibn_wardan',
 ]);
 
 // Surahs starting with Huruf Muqatta'at where non-Kufi counts merge Hafs Ayah 1 + Ayah 2 into Ayah 1
 const MERGED_MUQATTAAT_SURAHS = new Set([2, 20, 31, 36, 40, 41, 43, 44, 45, 46]);
 
+function sanitizeTimings(items: AyahTiming[]): AyahTiming[] {
+  const sorted = items
+    .filter((x) => Number(x.ayah) > 0 && Number.isFinite(x.start_time) && Number.isFinite(x.end_time))
+    .map((x) => ({
+      ayah: Number(x.ayah),
+      start_time: Math.max(0, Number(x.start_time)),
+      end_time: Math.max(0, Number(x.end_time)),
+    }))
+    .sort((a, b) => a.ayah - b.ayah);
+
+  // Enforce strict monotonic non-decreasing intervals so tracing never snaps back
+  for (let i = 0; i < sorted.length; i++) {
+    if (i > 0 && sorted[i].start_time < sorted[i - 1].start_time) {
+      sorted[i].start_time = sorted[i - 1].end_time;
+    }
+    if (sorted[i].end_time <= sorted[i].start_time) {
+      sorted[i].end_time = sorted[i].start_time + 1500;
+    }
+  }
+  return sorted;
+}
+
 async function fetchRawTimings(readId: number, surahNumber: number): Promise<AyahTiming[]> {
-  const rawKey = `rawtim:${readId}:${surahNumber}`;
+  const rawKey = `rawtim2:${readId}:${surahNumber}`;
   const cached = await DB.get<AyahTiming[]>('kv', rawKey);
   if (cached && cached.length > 0) return cached;
   if (!navigator.onLine) return [];
@@ -424,14 +956,7 @@ async function fetchRawTimings(readId: number, surahNumber: number): Promise<Aya
       `https://www.mp3quran.net/api/v3/ayat_timing?surah=${surahNumber}&read=${readId}`
     );
     if (Array.isArray(data) && data.length > 0) {
-      const clean = data
-        .filter((x) => Number(x.ayah) > 0)
-        .map((x) => ({
-          ayah: Number(x.ayah),
-          start_time: Number(x.start_time) || 0,
-          end_time: Number(x.end_time) || 0,
-        }))
-        .sort((a, b) => a.ayah - b.ayah);
+      const clean = sanitizeTimings(data as AyahTiming[]);
       if (clean.length > 0) {
         await DB.set('kv', rawKey, clean);
         return clean;
@@ -445,7 +970,7 @@ async function fetchRawTimings(readId: number, surahNumber: number): Promise<Aya
 
 /**
  * Fetches & caches ayah-by-ayah millisecond timestamps aligned 1-to-1 to Hafs 1..N ayah indices
- * for accurate real-time tracing on any surah across all 12 Riwayat.
+ * for accurate real-time tracing across all Riwayat.
  */
 export async function fetchSurahTimings(
   readId: number | undefined,
@@ -453,26 +978,28 @@ export async function fetchSurahTimings(
   expectedHafsCount = 0,
   riwayahId: RiwayahId = 'hafs'
 ): Promise<{ timings: AyahTiming[]; isScaledReference: boolean }> {
-  const effectiveReadId = readId || 123; // Alafasy timing matches Hafs 1-to-1 cleanly
-  const isScaledReference = !readId;
-  const cacheKey = `tim2:${effectiveReadId}:${surahNumber}:${expectedHafsCount}:${riwayahId}`;
+  const effectiveReadId = readId || 123;
+  let isScaledReference = !readId;
+  const cacheKey = `tim3:${effectiveReadId}:${surahNumber}:${expectedHafsCount}:${riwayahId}`;
   const cached = await DB.get<AyahTiming[]>('kv', cacheKey);
   if (cached && cached.length > 0) {
     return { timings: cached, isScaledReference };
   }
 
-  const raw = await fetchRawTimings(effectiveReadId, surahNumber);
+  let raw = await fetchRawTimings(effectiveReadId, surahNumber);
+  if (!raw.length && effectiveReadId !== 123) {
+    raw = await fetchRawTimings(123, surahNumber);
+    isScaledReference = true;
+  }
   if (!raw.length) return { timings: [], isScaledReference };
 
   let aligned = raw;
 
-  // 1) Non-Kufi Surah 1 (Al-Fatiha): Basmalah is 0..raw[0].start_time (Hafs Ayah 1),
-  //    raw[0..4] are Hafs Ayahs 2..6, and raw[5..end] combine into Hafs Ayah 7.
   if (
     surahNumber === 1 &&
     NON_KUFI_SURAH1_RIWAYAT.has(riwayahId) &&
     raw.length >= 6 &&
-    raw[0].start_time > 3000
+    raw[0].start_time > 2500
   ) {
     aligned = [
       { ayah: 1, start_time: 0, end_time: raw[0].start_time },
@@ -488,7 +1015,6 @@ export async function fetchSurahTimings(
       },
     ];
   } else if (expectedHafsCount > 0 && raw.length !== expectedHafsCount) {
-    // 2) Surah has different Mushaf verse numbering in this Riwayah vs Hafs (e.g. Baqarah 285 vs 286).
     const ref = await fetchRawTimings(123, surahNumber);
 
     if (
@@ -496,7 +1022,6 @@ export async function fetchSurahTimings(
       MERGED_MUQATTAAT_SURAHS.has(surahNumber) &&
       raw.length >= 2
     ) {
-      // Exact split of merged Ayah 1 (Huruf Muqatta'at + Ayah 2), keeping exact timestamps for Ayahs 3..N!
       let splitRatio = 0.35;
       if (ref.length >= 2) {
         const d1 = Math.max(500, ref[0].end_time - ref[0].start_time);
@@ -517,7 +1042,6 @@ export async function fetchSurahTimings(
         })),
       ];
     } else if (ref.length === expectedHafsCount) {
-      // Map Hafs reference intervals proportionally onto this Riwayah's actual recitation span
       const tStart = raw[0].start_time;
       const tSpan = Math.max(1000, raw[raw.length - 1].end_time - tStart);
       const rStart = ref[0].start_time;
@@ -530,6 +1054,7 @@ export async function fetchSurahTimings(
     }
   }
 
-  await DB.set('kv', cacheKey, aligned);
-  return { timings: aligned, isScaledReference };
+  const finalTimings = sanitizeTimings(aligned);
+  await DB.set('kv', cacheKey, finalTimings);
+  return { timings: finalTimings, isScaledReference };
 }

@@ -20,7 +20,7 @@ import {
   shortArabicSurahName,
   toAr,
 } from '../lib/quranLib';
-import { riwayahOf, riwayahReciterOf } from '../lib/riwayat';
+import { RIWAYAT, riwayahOf, riwayahReciterOf } from '../lib/riwayat';
 import { TajweedText } from '../lib/tajweed';
 import { SurahCalligraphy } from './SurahCalligraphy';
 
@@ -264,7 +264,7 @@ export const IndexView: React.FC<IndexViewProps> = ({
             </button>
           </div>
 
-          {/* 12 Riwayat, Reciters & Surahs Quick Switcher Strip */}
+          {/* Canonical Riwayat, Reciters & Surahs Quick Switcher Strip */}
           <button
             onClick={onOpenRiwayat}
             className="w-full mb-3 surah-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs hover:border-[var(--green)]/40 transition-colors"
@@ -280,7 +280,7 @@ export const IndexView: React.FC<IndexViewProps> = ({
               </div>
             </div>
             <span className="px-3 py-1 rounded-full bg-[var(--mint)] text-[var(--green2)] font-bold text-[11px] shrink-0">
-              {isAr ? 'الروايات والقرّاء (١٢) ▾' : '12 Riwayat & Reciters ▾'}
+              {isAr ? `الروايات والقرّاء (${toAr(RIWAYAT.length)}) ▾` : `${RIWAYAT.length} Riwayat & Reciters ▾`}
             </span>
           </button>
 

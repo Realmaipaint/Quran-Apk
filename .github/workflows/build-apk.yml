@@ -101,9 +101,10 @@ jobs:
 
             Download **`Al-Quran-Al-Karim.apk`** below and open it on your Android phone to install.
 
-            - 12 Qira'at / Riwayat with complete Quran text, Reciters & Ayah Tracing
-            - Smart Live Voice Recitation Corrector with Tajweed Rules & Blind Hifz Mode
-            - Full Surah Offline Audio Downloads, Qibla Compass & Prayer Times
+            - All 10 Canonical Qira'at / 21 Riwayat with Word Difference Markers & Ayah Tracing
+            - Complete Tajweed Book (+ 50 Questions & Answers & Quiz)
+            - Matn Ash-Shatibiyyah with Complete Audio Reciter + Qur'an Nahwu & I'rab (114 Surahs)
+            - Offline Everything Download, Qibla Compass with Authentic Kaaba View & GPS Prayer Times
             - Commit: `${{ github.sha }}`
           files: |
             release-apks/Al-Quran-Al-Karim.apk

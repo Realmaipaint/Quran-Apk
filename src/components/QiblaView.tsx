@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Compass, MapPin } from 'lucide-react';
 import type { Lang, LocationData } from '../lib/types';
 import { tt } from '../lib/i18n';
 import { distanceKm, qiblaBearing, toAr } from '../lib/quranLib';
+import kaabaPhoto from '../assets/images/holy_kaaba_photo_1796717654322.jpg';
 
 interface QiblaViewProps {
   lang: Lang;
@@ -128,7 +129,9 @@ export const QiblaView: React.FC<QiblaViewProps> = ({
         <div className="max-w-lg mx-auto">
           {!location ? (
             <div className="surah-card rounded-2xl p-8 text-center">
-              <MapPin className="w-10 h-10 text-[var(--green)] mx-auto" />
+              <div className="w-24 h-24 rounded-full overflow-hidden mx-auto border-2 border-[var(--gold)] shadow-md">
+                <img src={kaabaPhoto} alt="الكعبة المشرفة" className="w-full h-full object-cover" />
+              </div>
               <p className="text-sm text-[var(--mute)] mt-3 mb-5">{tt(lang, 'set_loc_qibla')}</p>
               <button
                 onClick={onOpenLocation}
@@ -145,6 +148,14 @@ export const QiblaView: React.FC<QiblaViewProps> = ({
                 viewBox="0 0 300 300"
                 aria-label={tt(lang, 'qibla_compass')}
               >
+                <defs>
+                  <clipPath id="kaabaCenterClip">
+                    <circle cx="150" cy="150" r="24" />
+                  </clipPath>
+                  <clipPath id="kaabaPointerClip">
+                    <circle cx="150" cy="74" r="14" />
+                  </clipPath>
+                </defs>
                 <circle cx="150" cy="150" r="144" fill="var(--paper)" stroke="var(--gold)" strokeWidth="5" />
                 <circle cx="150" cy="150" r="100" fill="none" stroke="var(--line)" strokeWidth="1" />
                 <g transform={heading !== null ? `rotate(${(-heading).toFixed(1)} 150 150)` : undefined}>
@@ -174,9 +185,9 @@ export const QiblaView: React.FC<QiblaViewProps> = ({
                     <text
                       key={lbl}
                       x="150"
-                      y="60"
+                      y="58"
                       textAnchor="middle"
-                      fontSize="18"
+                      fontSize="17"
                       fontWeight="600"
                       fill={lbl === 'N' ? 'var(--danger)' : 'var(--ink)'}
                       transform={`rotate(${deg} 150 150)`}
@@ -185,31 +196,43 @@ export const QiblaView: React.FC<QiblaViewProps> = ({
                     </text>
                   ))}
                   <g transform={`rotate(${bearing} 150 150)`}>
-                    <line x1="150" y1="130" x2="150" y2="84" stroke="var(--gold)" strokeWidth="2" />
-                    <rect
-                      x="140"
-                      y="66"
-                      width="20"
-                      height="20"
-                      rx="2"
-                      fill="#1E1E1E"
-                      stroke="var(--gold)"
-                      strokeWidth="2.5"
+                    <line x1="150" y1="126" x2="150" y2="88" stroke="var(--gold)" strokeWidth="2.5" />
+                    <circle cx="150" cy="74" r="15.5" fill="var(--gold)" />
+                    <image
+                      href={kaabaPhoto}
+                      x="136"
+                      y="60"
+                      width="28"
+                      height="28"
+                      preserveAspectRatio="xMidYMid slice"
+                      clipPath="url(#kaabaPointerClip)"
                     />
-                    <line x1="140" y1="73" x2="160" y2="73" stroke="var(--gold)" strokeWidth="2" />
                   </g>
                 </g>
-                <rect x="136" y="136" width="28" height="28" rx="2" fill="#1E1E1E" />
-                <rect x="136" y="144" width="28" height="5" fill="var(--gold)" />
+                <circle cx="150" cy="150" r="26" fill="var(--gold)" />
+                <image
+                  href={kaabaPhoto}
+                  x="126"
+                  y="126"
+                  width="48"
+                  height="48"
+                  preserveAspectRatio="xMidYMid slice"
+                  clipPath="url(#kaabaCenterClip)"
+                />
                 <path d="M150 0l-10 18h20z" fill={aligned ? 'var(--green)' : 'var(--gold)'} />
               </svg>
 
-              <div className="mt-3 rounded-2xl bg-[var(--mint)] px-7 py-3 text-center">
-                <div className="text-xs text-[var(--ink)]">{tt(lang, 'qibla_direction')}</div>
-                <div className="text-3xl font-bold text-[var(--green)] tabular-nums my-0.5">
-                  {isAr ? `${toAr(Math.round(bearing))}°` : `${Math.round(bearing)}°`}
+              <div className="mt-3 rounded-2xl bg-[var(--mint)] px-5 py-3 flex items-center gap-3.5 border border-[var(--gold)]/30">
+                <div className="w-12 h-12 rounded-xl overflow-hidden border border-[var(--gold)] shrink-0 shadow-sm">
+                  <img src={kaabaPhoto} alt="الكعبة المشرفة" className="w-full h-full object-cover" />
                 </div>
-                <div className="text-xs font-medium text-[var(--ink)]">{dirLabel}</div>
+                <div className="text-start">
+                  <div className="text-xs text-[var(--ink)]">{tt(lang, 'qibla_direction')}</div>
+                  <div className="text-2xl font-bold text-[var(--green)] tabular-nums leading-tight">
+                    {isAr ? `${toAr(Math.round(bearing))}°` : `${Math.round(bearing)}°`}
+                  </div>
+                  <div className="text-xs font-medium text-[var(--ink)]">{dirLabel}</div>
+                </div>
               </div>
 
               <div

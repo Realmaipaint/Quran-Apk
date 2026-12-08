@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
 import {
   ChevronLeft,
   ChevronRight,
@@ -15,6 +17,7 @@ import {
   Star,
   Info,
   Type,
+  Layers,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -66,6 +69,7 @@ interface SubPagesProps {
   onOpenReader: (page: number, ayahNum: number) => void;
   onSwitchSub: (sub: SubPageId) => void;
   onDownloadFullReciter: (rid: string) => void;
+  onDownloadEverything: () => void;
   onCancelDownload: () => void;
   onDeleteReciterAudio: (rid: string) => void;
   onClearCache: () => void;
@@ -92,6 +96,7 @@ export const SubPages: React.FC<SubPagesProps> = ({
   onOpenReader,
   onSwitchSub,
   onDownloadFullReciter,
+  onDownloadEverything,
   onCancelDownload,
   onDeleteReciterAudio,
   onClearCache,
@@ -143,24 +148,90 @@ export const SubPages: React.FC<SubPagesProps> = ({
     onCloseLocationTrigger();
   };
 
-  const handleGPS = () => {
-    if (!navigator.geolocation) {
-      onToast(tt(lang, 'no_gps'));
-      return;
+  const resolveCityName = async (lat: number, lng: number): Promise<string> => {
+    try {
+      const ctrl = new AbortController();
+      const t = window.setTimeout(() => ctrl.abort(), 5000);
+      const res = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=${lang}`,
+        { signal: ctrl.signal }
+      );
+      clearTimeout(t);
+      if (res.ok) {
+        const j = await res.json();
+        const name = j.city || j.locality || j.principalSubdivision || j.countryName;
+        if (name) return String(name);
+      }
+    } catch {
+      // ignore offline reverse geocode failure
     }
+    return `GPS (${lat.toFixed(2)}, ${lng.toFixed(2)})`;
+  };
+
+  const handleGPS = async () => {
     setGpsBusy(true);
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setGpsBusy(false);
-        onUpdateLocation({ lat: p.coords.latitude, lng: p.coords.longitude, name: 'GPS' });
+    try {
+      if (Capacitor.isNativePlatform()) {
+        let perm = await Geolocation.checkPermissions();
+        if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
+          perm = await Geolocation.requestPermissions({ permissions: ['location', 'coarseLocation'] });
+        }
+        if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
+          onToast(
+            isAr
+              ? 'يرجى السماح بصلاحية الموقع (GPS) من إعدادات الهاتف.'
+              : 'Location permission denied. Please grant GPS permission in device settings.'
+          );
+          setGpsBusy(false);
+          return;
+        }
+        let pos;
+        try {
+          pos = await Geolocation.getCurrentPosition({
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 60000,
+          });
+        } catch {
+          pos = await Geolocation.getCurrentPosition({
+            enableHighAccuracy: false,
+            timeout: 12000,
+            maximumAge: 600000,
+          });
+        }
+        const city = await resolveCityName(pos.coords.latitude, pos.coords.longitude);
+        onUpdateLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude, name: city });
         closeLoc();
-      },
-      () => {
         setGpsBusy(false);
-        onToast(tt(lang, 'gps_fail'));
-      },
-      { timeout: 12000, maximumAge: 600000 }
-    );
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        onToast(tt(lang, 'no_gps'));
+        setGpsBusy(false);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        async (p) => {
+          const city = await resolveCityName(p.coords.latitude, p.coords.longitude);
+          setGpsBusy(false);
+          onUpdateLocation({ lat: p.coords.latitude, lng: p.coords.longitude, name: city });
+          closeLoc();
+        },
+        () => {
+          setGpsBusy(false);
+          onToast(tt(lang, 'gps_fail'));
+        },
+        { enableHighAccuracy: true, timeout: 14000, maximumAge: 60000 }
+      );
+    } catch {
+      setGpsBusy(false);
+      onToast(
+        isAr
+          ? 'تعذّر تشغيل GPS. تأكد من تفعيل الموقع (Location) في الهاتف.'
+          : 'GPS failed. Please ensure device Location services are turned ON.'
+      );
+    }
   };
 
   const titleMap: Record<Exclude<SubPageId, null>, string> = {
@@ -489,9 +560,46 @@ export const SubPages: React.FC<SubPagesProps> = ({
     );
   };
 
-  const renderAudio = () => (
-    <div className="space-y-3">
-      {RECITERS.map((r) => {
+  const renderAudio = () => {
+    const isAllBusy = dlJob?.rid === 'all';
+    return (
+      <div className="space-y-3">
+        {/* Master Download Everything Offline Banner */}
+        <div className="rounded-2xl bg-[var(--green)] text-[var(--on-green)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-bold flex items-center gap-1.5">
+              <Download className="w-4 h-4" />
+              <span>
+                {isAr
+                  ? 'تحميل جميع التلاوات والروايات بدون إنترنت'
+                  : 'Download Everything Offline (All Reciters & Riwayat)'}
+              </span>
+            </div>
+            <div className="text-[11px] opacity-90 mt-0.5 leading-snug">
+              {isAr
+                ? 'يحفظ التجويد والتفسير والنحو والشاطبية وجميع قرّاء حفص والروايات للاستماع بلا نت.'
+                : 'Caches Tajweed, Tafsir, Nahwu, Shatibiyyah, and all Hafs & Riwayat reciters offline.'}
+            </div>
+          </div>
+          {isAllBusy ? (
+            <button
+              onClick={onCancelDownload}
+              className="min-h-[38px] px-4 rounded-full bg-white text-[var(--green2)] text-xs font-bold shrink-0"
+            >
+              {tt(lang, 'stop')} ({dlJob.done}/{dlJob.total})
+            </button>
+          ) : (
+            <button
+              disabled={!!dlJob}
+              onClick={onDownloadEverything}
+              className="min-h-[38px] px-4 rounded-full bg-white text-[var(--green2)] text-xs font-bold shrink-0 disabled:opacity-60"
+            >
+              {isAr ? 'تحميل الجميع' : 'Download All'}
+            </button>
+          )}
+        </div>
+
+        {RECITERS.map((r) => {
         const c = downloadedCounts[r.id] || 0;
         const busy = dlJob && dlJob.rid === r.id;
         const cur = r.id === settings.reciter;
@@ -572,7 +680,8 @@ export const SubPages: React.FC<SubPagesProps> = ({
         {tt(lang, 'reciter_dl_note', settings.quality === 'low' ? '250–300 MB' : '500–600 MB')}
       </p>
     </div>
-  );
+    );
+  };
 
   const renderSettings = () => {
     const trLabelMap: Record<TranslationCode, string> = {
@@ -598,11 +707,18 @@ export const SubPages: React.FC<SubPagesProps> = ({
         onClick: () => onUpdateSettings({ tajweed: !settings.tajweed }),
       },
       {
+        id: 'rmarks',
+        label: isAr ? 'علامات اختلاف الرواية في المصحف' : 'Riwayah Difference Marks',
+        val: settings.riwayahMarks ? (isAr ? 'مفعّل' : 'On') : (isAr ? 'متوقف' : 'Off'),
+        Icon: Layers,
+        onClick: () => onUpdateSettings({ riwayahMarks: !settings.riwayahMarks }),
+      },
+      {
         id: 'riw',
         label: isAr ? 'الرواية القرآنية' : 'Qur’an Riwayah',
         val: isAr ? riwayahOf(settings.riwayah).ar : riwayahOf(settings.riwayah).en,
         Icon: BookOpen,
-        onClick: () => onToast(isAr ? 'يمكنك التبديل بين ١٢ رواية من الصفحة الرئيسية أو صفحة المصحف' : 'Switch among 12 Riwayat from Home or Reader'),
+        onClick: () => onToast(isAr ? 'يمكنك التبديل بين جميع الروايات المتواترة من الصفحة الرئيسية أو صفحة المصحف' : 'Switch among all canonical Riwayat from Home or Reader'),
       },
       {
         id: 'rec',
@@ -610,6 +726,18 @@ export const SubPages: React.FC<SubPagesProps> = ({
         val: isAr ? recOf(settings.reciter).ar : recOf(settings.reciter).en,
         Icon: Headphones,
         onClick: () => setChoiceModal('reciter'),
+      },
+      {
+        id: 'dlall',
+        label: isAr
+          ? 'تحميل كل القرّاء والروايات بدون إنترنت'
+          : 'Download Everything Offline (All Reciters & Riwayat)',
+        val: dlJob?.rid === 'all' ? `${dlJob.done}/${dlJob.total}` : isAr ? 'شامل' : 'All Offline',
+        Icon: Download,
+        onClick: () => {
+          if (dlJob?.rid === 'all') onCancelDownload();
+          else onDownloadEverything();
+        },
       },
       {
         id: 'audio',

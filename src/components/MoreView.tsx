@@ -13,15 +13,17 @@ import {
   Share2,
   Lock,
   Languages,
-  Mic,
+  BookText,
+  ScrollText,
+  Layers,
   Sparkles,
-  Sun,
   Award,
   BookMarked,
 } from 'lucide-react';
 import type { Lang } from '../lib/types';
 import { tt } from '../lib/i18n';
 import { toAr } from '../lib/quranLib';
+import { RIWAYAT } from '../lib/riwayat';
 import type { FeatureStudioId } from './FeatureStudios';
 
 export type SubPageId =
@@ -39,7 +41,9 @@ interface MoreViewProps {
   onBackHome: () => void;
   onOpenSub: (sub: SubPageId) => void;
   onOpenRiwayat: () => void;
-  onOpenVoiceCorrector: () => void;
+  onOpenTajweedBook: () => void;
+  onOpenShatibiyyah: () => void;
+  onOpenNahwu: () => void;
   onOpenFeature: (id: FeatureStudioId) => void;
   onOpenBookmarks: () => void;
   onOpenAbout: () => void;
@@ -53,7 +57,9 @@ export const MoreView: React.FC<MoreViewProps> = ({
   onBackHome,
   onOpenSub,
   onOpenRiwayat,
-  onOpenVoiceCorrector,
+  onOpenTajweedBook,
+  onOpenShatibiyyah,
+  onOpenNahwu,
   onOpenFeature,
   onOpenBookmarks,
   onOpenAbout,
@@ -71,27 +77,35 @@ export const MoreView: React.FC<MoreViewProps> = ({
   }> = [
     {
       key: 'riwayat',
-      label: isAr ? 'الروايات القرآنية (١٢ رواية كاملة)' : '12 Qur’an Riwayat (Audio & Text)',
+      label: isAr
+        ? `القراءات العشر المتواترة (${toAr(RIWAYAT.length)} رواية كاملة)`
+        : `${RIWAYAT.length} Qur’an Riwayat (Audio & Text)`,
       Icon: Languages,
       onClick: onOpenRiwayat,
     },
     {
-      key: 'voice',
-      label: isAr ? 'المُصحِّح الصوتي المباشر للتلاوة' : 'Live Voice Recitation Corrector',
-      Icon: Mic,
-      onClick: onOpenVoiceCorrector,
+      key: 'tajweed_book',
+      label: isAr ? 'كتاب التجويد الكامل + ٥٠ سؤالاً وجواباً' : 'Complete Tajweed Book + 50 Q&A',
+      Icon: BookText,
+      onClick: onOpenTajweedBook,
+    },
+    {
+      key: 'shatibiyyah',
+      label: isAr ? 'متن الشاطبية الكامل بالصوت' : 'Matn Ash-Shatibiyyah + Audio Reciter',
+      Icon: ScrollText,
+      onClick: onOpenShatibiyyah,
+    },
+    {
+      key: 'nahwu',
+      label: isAr ? 'نحو وإعراب القرآن الكريم الكامل (١١٤ سورة)' : 'Complete Qur’an Nahwu & I’rab (114 Surahs)',
+      Icon: Layers,
+      onClick: onOpenNahwu,
     },
     {
       key: 'tajweed',
       label: isAr ? 'دليل أحكام التجويد التفاعلي' : 'Interactive Tajweed Rules Guide',
       Icon: Sparkles,
       onClick: () => onOpenFeature('tajweed_guide'),
-    },
-    {
-      key: 'adhkar',
-      label: isAr ? 'أذكار الصباح والمساء وحصن المسلم' : 'Morning & Evening Adhkar',
-      Icon: Sun,
-      onClick: () => onOpenFeature('adhkar'),
     },
     {
       key: 'hifz_quiz',
