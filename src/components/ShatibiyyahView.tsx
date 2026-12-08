@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -18,6 +19,7 @@ import type { Lang } from '../lib/types';
 import { DB, LS } from '../lib/db';
 import { toAr } from '../lib/quranLib';
 import {
+  SHATIBIYYAH_DEFAULT_RECITER_ID,
   SHATIBIYYAH_FALLBACK,
   SHATIBIYYAH_RECITERS,
   fetchAndCacheShatibiyyah,
@@ -52,9 +54,12 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
   const [query, setQuery] = useState('');
   const [selectedCid, setSelectedCid] = useState<string | null>(null);
   const [showRefs, setShowRefs] = useState(false);
+  const [showRecitersList, setShowRecitersList] = useState(true);
 
-  // Reciter & Multi-Reciter Audio Player State
-  const [reciterId, setReciterId] = useState<string>(() => LS.get('nq.shatib.rec', 'munshid'));
+  // Reciter #6 (Sheikh Hashim Abu Noor) is the default Shatibiyyah reciter
+  const [reciterId, setReciterId] = useState<string>(() =>
+    LS.get('nq.shatib.rec.v2', SHATIBIYYAH_DEFAULT_RECITER_ID)
+  );
   const [recSavedCounts, setRecSavedCounts] = useState<Record<string, number>>({});
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const objUrlRef = useRef<string | null>(null);
@@ -111,6 +116,7 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
 
     setRecSavedCounts(counts);
     setSavedTracks(activeSet);
+    return perRec;
   }, []);
 
   useEffect(() => {
@@ -225,9 +231,13 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     }
   }, [open]);
 
-  const handleSelectReciter = (nextRecId: string) => {
-    if (nextRecId === reciterId) return;
+  const handleSelectReciter = (nextRecId: string, autoPlayNow = false) => {
     const wasPlaying = playing || (!!audioRef.current && !audioRef.current.paused);
+    const shouldPlay = autoPlayNow || wasPlaying;
+    if (nextRecId === reciterId) {
+      if (autoPlayNow) playTrack(trackIdx, nextRecId);
+      return;
+    }
     cancelDlRef.current = true;
     setDlAllBusy(false);
     playTokenRef.current++;
@@ -245,16 +255,12 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     setTrackIdx(nextIdx);
     setReciterId(nextRecId);
     reciterIdRef.current = nextRecId;
-    LS.set('nq.shatib.rec', nextRecId);
+    LS.set('nq.shatib.rec.v2', nextRecId);
     loadAllReciterSavedState(nextRecId);
 
-    onToast(
-      isAr
-        ? `تم اختيار المقرئ: ${nextRec.ar}`
-        : `Switched reciter: ${nextRec.en}`
-    );
+    onToast(isAr ? `تم اختيار المقرئ: ${nextRec.ar}` : `Selected reciter: ${nextRec.en}`);
 
-    if (wasPlaying) {
+    if (shouldPlay) {
       playTrack(nextIdx, nextRecId);
     }
   };
@@ -302,42 +308,67 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     }
   };
 
-  const downloadAllForReciter = async () => {
+  // High-speed 6-worker concurrent downloader for Shatibiyyah audio
+  const downloadAllForReciter = async (targetRecId = activeReciter.id) => {
     if (!navigator.onLine) {
       onToast(isAr ? 'يلزم الاتصال بالإنترنت' : 'Internet required');
       return;
     }
-    const rec = activeReciter;
+    if (targetRecId !== reciterId) {
+      setReciterId(targetRecId);
+      reciterIdRef.current = targetRecId;
+      LS.set('nq.shatib.rec.v2', targetRecId);
+    }
+
+    const rec = shatibiyyahReciterOf(targetRecId);
+    const perRec = await loadAllReciterSavedState(rec.id);
+    const have = new Set(perRec.get(rec.id) || []);
+    const todo: number[] = [];
+    for (let i = 0; i < rec.trackCount; i++) {
+      if (!have.has(i)) todo.push(i);
+    }
+    if (!todo.length) {
+      onToast(isAr ? 'هذا المقرئ محمل بالكامل بالفعل ✓' : 'Already saved offline ✓');
+      return;
+    }
+
     cancelDlRef.current = false;
     setDlAllBusy(true);
-    let done = savedTracks.size;
+    let done = have.size;
     setDlAllCount(done);
     let quotaHit = false;
+    let cursor = 0;
 
-    for (let i = 0; i < rec.trackCount; i++) {
-      if (cancelDlRef.current || reciterIdRef.current !== rec.id) break;
-      if (savedTracks.has(i)) continue;
-      try {
-        const r = await fetch(shatibiyyahAudioUrl(i, rec.id));
-        if (r.ok) {
-          const blob = await r.blob();
-          await DB.set('audio', audioKeyFor(rec.id, i), blob);
-          done++;
-          setDlAllCount(done);
-          setSavedTracks((prev) => {
-            const next = new Set(prev);
-            next.add(i);
-            return next;
-          });
-          setRecSavedCounts((prev) => ({ ...prev, [rec.id]: done }));
-        }
-      } catch (e: any) {
-        if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
-          quotaHit = true;
-          break;
+    const worker = async () => {
+      while (!cancelDlRef.current && reciterIdRef.current === rec.id) {
+        const i = todo[cursor++];
+        if (i === undefined) break;
+        for (let attempt = 0; attempt < 2 && !cancelDlRef.current; attempt++) {
+          try {
+            const r = await fetch(shatibiyyahAudioUrl(i, rec.id));
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            const blob = await r.blob();
+            await DB.set('audio', audioKeyFor(rec.id, i), blob);
+            have.add(i);
+            done = have.size;
+            setDlAllCount(done);
+            if (done % 2 === 0 || done === rec.trackCount) {
+              setSavedTracks(new Set(have));
+              setRecSavedCounts((prev) => ({ ...prev, [rec.id]: done }));
+            }
+            break;
+          } catch (e: any) {
+            if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
+              quotaHit = true;
+              cancelDlRef.current = true;
+              break;
+            }
+          }
         }
       }
-    }
+    };
+
+    await Promise.all(Array.from({ length: 6 }, () => worker()));
 
     setDlAllBusy(false);
     await loadAllReciterSavedState(rec.id);
@@ -397,7 +428,7 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
           <button
             onClick={onClose}
             aria-label={isAr ? 'رجوع' : 'Back'}
-            className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--green2)] hover:bg-white/40 transition-colors"
+            className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--green2)] hover:bg-white/40 transition-colors active:scale-95"
           >
             {isAr ? <ChevronRight className="w-6 h-6" /> : <ChevronLeft className="w-6 h-6" />}
           </button>
@@ -422,64 +453,13 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
 
       <div className="flex-1 overflow-y-auto clean-scroll bg-[var(--bg)] rounded-t-[28px] -mt-2 px-4 pt-4 pb-28">
         <div className="max-w-4xl mx-auto space-y-3.5">
-          {/* Multi-Reciter Shatibiyyah Audio Player Card */}
+          {/* Active Shatibiyyah Audio Player Card */}
           <div className="surah-card rounded-2xl p-3.5 bg-[var(--mint)]/45 border-[var(--green)]/30 space-y-3">
-            {/* Reciters Strip (6 Complete Shatibiyyah Scholars) */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] font-bold text-[var(--green2)]">
-                <span className="flex items-center gap-1">
-                  <Headphones className="w-3.5 h-3.5 text-[var(--green)]" />
-                  <span>
-                    {isAr
-                      ? `قرّاء متن الشاطبية (${toAr(SHATIBIYYAH_RECITERS.length)} مقرئين):`
-                      : `Select Shatibiyyah Reciter (${SHATIBIYYAH_RECITERS.length}):`}
-                  </span>
-                </span>
-                <span className="text-[10px] text-[var(--mute)]">
-                  {isAr ? activeReciter.styleAr : activeReciter.styleEn}
-                </span>
-              </div>
-
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
-                {SHATIBIYYAH_RECITERS.map((rec) => {
-                  const active = rec.id === activeReciter.id;
-                  const recDl = recSavedCounts[rec.id] || 0;
-                  return (
-                    <button
-                      key={rec.id}
-                      onClick={() => handleSelectReciter(rec.id)}
-                      className={`px-3 py-1.5 rounded-xl border text-start shrink-0 transition-all ${
-                        active
-                          ? 'bg-[var(--green)] text-[var(--on-green)] border-transparent shadow-sm'
-                          : 'bg-[var(--card)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--green)]/40'
-                      }`}
-                    >
-                      <div className="text-xs font-bold whitespace-nowrap">
-                        {isAr ? rec.ar : rec.en}
-                      </div>
-                      <div
-                        className={`text-[10px] mt-0.5 tabular-nums ${
-                          active ? 'opacity-90' : 'text-[var(--mute)]'
-                        }`}
-                      >
-                        {recDl > 0
-                          ? isAr
-                            ? `محفوظ ${toAr(recDl)}/${toAr(rec.trackCount)}`
-                            : `Saved ${recDl}/${rec.trackCount}`
-                          : isAr
-                          ? `${toAr(rec.trackCount)} باباً`
-                          : `${rec.trackCount} tracks`}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--line)]/60">
+            <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[11px] font-bold text-[var(--green)] truncate">
-                  {isAr ? activeReciter.ar : activeReciter.en}
+                <div className="text-[11px] font-bold text-[var(--green)] flex items-center gap-1 truncate">
+                  <Headphones className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{isAr ? activeReciter.ar : activeReciter.en}</span>
                 </div>
                 <div className="text-sm font-bold text-[var(--green2)] truncate mt-0.5">
                   {currentTrackTitle}
@@ -521,7 +501,7 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
                   </button>
                 ) : (
                   <button
-                    onClick={downloadAllForReciter}
+                    onClick={() => downloadAllForReciter(activeReciter.id)}
                     disabled={savedCount >= trackTotal}
                     className="px-3 py-1 rounded-full bg-[var(--green)] text-[var(--on-green)] text-[11px] font-bold flex items-center gap-1 disabled:opacity-50"
                   >
@@ -536,8 +516,8 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
                           ? 'مكتمل'
                           : 'Offline Ready'
                         : isAr
-                        ? `تحميل (${toAr(savedCount)}/${toAr(trackTotal)})`
-                        : `Download (${savedCount}/${trackTotal})`}
+                        ? `تحميل الكل (${toAr(savedCount)}/${toAr(trackTotal)})`
+                        : `Download All (${savedCount}/${trackTotal})`}
                     </span>
                   </button>
                 )}
@@ -548,14 +528,14 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
               <button
                 onClick={() => playTrack(Math.max(0, trackIdx - 1))}
                 aria-label={isAr ? 'الباب السابق' : 'Previous track'}
-                className="w-9 h-9 rounded-full bg-[var(--card)] flex items-center justify-center text-[var(--green2)]"
+                className="w-9 h-9 rounded-full bg-[var(--card)] flex items-center justify-center text-[var(--green2)] active:scale-95 transition-transform"
               >
                 <SkipBack className="w-4 h-4" />
               </button>
               <button
                 onClick={togglePlay}
                 aria-label={isAr ? 'تشغيل أو إيقاف' : 'Play or pause'}
-                className="w-11 h-11 rounded-full bg-[var(--green)] text-[var(--on-green)] flex items-center justify-center shrink-0"
+                className="w-11 h-11 rounded-full bg-[var(--green)] text-[var(--on-green)] flex items-center justify-center shrink-0 active:scale-95 transition-transform"
               >
                 {playing ? (
                   <Pause className="w-5 h-5 fill-current" />
@@ -566,7 +546,7 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
               <button
                 onClick={() => playTrack(Math.min(trackTotal - 1, trackIdx + 1))}
                 aria-label={isAr ? 'الباب التالي' : 'Next track'}
-                className="w-9 h-9 rounded-full bg-[var(--card)] flex items-center justify-center text-[var(--green2)]"
+                className="w-9 h-9 rounded-full bg-[var(--card)] flex items-center justify-center text-[var(--green2)] active:scale-95 transition-transform"
               >
                 <SkipForward className="w-4 h-4" />
               </button>
@@ -602,6 +582,110 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
                 )}
               </button>
             </div>
+          </div>
+
+          {/* Clean Numbered Vertical Listed Shatibiyyah Reciters (1..6, Reciter 6 Default) */}
+          <div className="surah-card rounded-2xl overflow-hidden">
+            <button
+              onClick={() => setShowRecitersList((v) => !v)}
+              className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-start hover:bg-[var(--mint)]/40 transition-colors"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Headphones className="w-4 h-4 text-[var(--green)] shrink-0" />
+                <span className="text-xs font-bold text-[var(--green2)] truncate">
+                  {isAr
+                    ? `قائمة مقرئي متن الشاطبية (${toAr(SHATIBIYYAH_RECITERS.length)} مقرئين)`
+                    : `Shatibiyyah Reciters List (${SHATIBIYYAH_RECITERS.length} Scholars)`}
+                </span>
+              </div>
+              <ChevronDown
+                className={`w-4 h-4 text-[var(--mute)] shrink-0 transition-transform ${
+                  showRecitersList ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {showRecitersList && (
+              <div className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
+                {SHATIBIYYAH_RECITERS.map((rec, idx) => {
+                  const active = rec.id === activeReciter.id;
+                  const isDefault = rec.id === SHATIBIYYAH_DEFAULT_RECITER_ID;
+                  const recDl = recSavedCounts[rec.id] || 0;
+                  return (
+                    <div
+                      key={rec.id}
+                      className={`px-3.5 py-2.5 flex items-center justify-between gap-2.5 transition-colors ${
+                        active ? 'bg-[var(--mint)]/60' : 'hover:bg-[var(--mint)]/25'
+                      }`}
+                    >
+                      <button
+                        onClick={() => handleSelectReciter(rec.id, false)}
+                        className="flex-1 min-w-0 flex items-center gap-3 text-start"
+                      >
+                        <span
+                          className={`w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                            active
+                              ? 'bg-[var(--green)] text-[var(--on-green)] ring-2 ring-[var(--gold)]/60'
+                              : 'bg-[var(--mint)] text-[var(--green2)]'
+                          }`}
+                        >
+                          {isAr ? toAr(idx + 1) : idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[13.5px] font-bold text-[var(--green2)] flex items-center gap-1.5 truncate">
+                            <span className="truncate">{isAr ? rec.ar : rec.en}</span>
+                            {isDefault && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-[var(--gold)]/20 text-[var(--green2)] text-[9.5px] font-bold shrink-0">
+                                {isAr ? 'الافتراضي' : 'Default'}
+                              </span>
+                            )}
+                            {active && <Check className="w-3.5 h-3.5 text-[var(--green)] shrink-0" />}
+                          </div>
+                          <div className="text-[11px] text-[var(--mute)] truncate mt-0.5">
+                            {isAr ? rec.styleAr : rec.styleEn}
+                            {recDl > 0
+                              ? isAr
+                                ? ` · محفوظ ${toAr(recDl)}/${toAr(rec.trackCount)}`
+                                : ` · Saved ${recDl}/${rec.trackCount}`
+                              : ''}
+                          </div>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          onClick={() => handleSelectReciter(rec.id, true)}
+                          aria-label={isAr ? `تشغيل ${rec.ar}` : `Play ${rec.en}`}
+                          className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors active:scale-95 ${
+                            active
+                              ? 'bg-[var(--green)] text-[var(--on-green)]'
+                              : 'bg-[var(--mint)] text-[var(--green)] hover:bg-[var(--green)] hover:text-[var(--on-green)]'
+                          }`}
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                        </button>
+                        <button
+                          disabled={dlAllBusy || recDl >= rec.trackCount}
+                          onClick={() => downloadAllForReciter(rec.id)}
+                          aria-label={isAr ? `تحميل ${rec.ar}` : `Download ${rec.en}`}
+                          className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors disabled:opacity-50 ${
+                            recDl >= rec.trackCount
+                              ? 'bg-[var(--mint)] text-[var(--green)]'
+                              : 'border border-[var(--line)] text-[var(--mute)] hover:bg-[var(--mint)]'
+                          }`}
+                        >
+                          {recDl >= rec.trackCount ? (
+                            <Check className="w-3.5 h-3.5" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {showRefs && data.refs?.individual_groups && (
@@ -667,7 +751,7 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
               </div>
               <button
                 onClick={() => playTrack(matchAudioTrackForChapter(activeChapter.id, trackTotal))}
-                className="min-h-[36px] px-3.5 rounded-full bg-[var(--green)] text-[var(--on-green)] text-xs font-bold flex items-center gap-1.5 shrink-0"
+                className="min-h-[36px] px-3.5 rounded-full bg-[var(--green)] text-[var(--on-green)] text-xs font-bold flex items-center gap-1.5 shrink-0 active:scale-95 transition-transform"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>{isAr ? 'استماع للباب' : 'Play Chapter'}</span>
@@ -687,7 +771,7 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
               const comm = v.cid ? data.commentaries[v.cid] : '';
               const expanded = !!v.cid && selectedCid === v.cid;
               return (
-                <div key={v.n} className="mushaf-page p-3.5 space-y-1.5">
+                <div key={v.n} className="mushaf-page cv-card p-3.5 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] text-[var(--mute)]">
                     <span className="font-bold text-[var(--green)] tabular-nums">
                       {isAr ? `البيت ${toAr(v.n)}` : `Bayt ${v.n}`}

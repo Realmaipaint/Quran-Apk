@@ -316,7 +316,7 @@ export const IndexView: React.FC<IndexViewProps> = ({
                 return (
                   <div
                     key={s.n}
-                    className="surah-card rounded-[18px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:border-[var(--green)]/40 transition-colors"
+                    className="surah-card cv-card rounded-[18px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:border-[var(--green)]/40 transition-colors"
                   >
                     <button
                       onClick={() => onOpenReader(startAyah.p, s.start)}
@@ -435,7 +435,7 @@ export const IndexView: React.FC<IndexViewProps> = ({
                 <button
                   key={page}
                   onClick={() => onOpenReader(page, ayah.n)}
-                  className="surah-card rounded-[18px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-start hover:border-[var(--green)]/40 transition-colors"
+                  className="surah-card cv-card rounded-[18px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-start hover:border-[var(--green)]/40 transition-colors"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-9 h-9 rounded-full bg-[var(--green)] text-[var(--on-green)] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
@@ -475,7 +475,7 @@ export const IndexView: React.FC<IndexViewProps> = ({
                   <button
                     key={n}
                     onClick={() => onOpenReader(a.p, a.n)}
-                    className="surah-card rounded-[18px] px-3.5 py-3 flex items-center justify-between gap-3 text-start hover:border-[var(--green)]/40 transition-colors"
+                    className="surah-card cv-card rounded-[18px] px-3.5 py-3 flex items-center justify-between gap-3 text-start hover:border-[var(--green)]/40 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="w-9 h-9 rounded-full bg-[var(--green)] text-[var(--on-green)] text-sm font-bold flex items-center justify-center shrink-0 tabular-nums">

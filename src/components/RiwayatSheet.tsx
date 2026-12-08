@@ -313,7 +313,7 @@ export const RiwayatSheet: React.FC<RiwayatSheetProps> = ({
                 return (
                   <div
                     key={rw.id}
-                    className={`surah-card rounded-[18px] px-3.5 py-3 flex flex-col justify-between gap-2.5 transition-all ${
+                    className={`surah-card cv-card rounded-[18px] px-3.5 py-3 flex flex-col justify-between gap-2.5 transition-all ${
                       isSelected ? 'border-2 border-[var(--green)] bg-[var(--mint)]/35' : ''
                     }`}
                   >
@@ -429,7 +429,7 @@ export const RiwayatSheet: React.FC<RiwayatSheetProps> = ({
                   return (
                     <div
                       key={`${rw.id}-${rec.id}`}
-                      className={`surah-card rounded-[18px] px-3.5 py-3 flex flex-col justify-between gap-2.5 ${
+                      className={`surah-card cv-card rounded-[18px] px-3.5 py-3 flex flex-col justify-between gap-2.5 ${
                         isRecSelected ? 'border-2 border-[var(--green)] bg-[var(--mint)]/35' : ''
                       }`}
                     >
@@ -518,7 +518,7 @@ export const RiwayatSheet: React.FC<RiwayatSheetProps> = ({
                 return (
                   <div
                     key={s.n}
-                    className="surah-card rounded-[18px] px-3.5 py-2.5 flex items-center justify-between gap-2 hover:border-[var(--green)]/40 transition-colors"
+                    className="surah-card cv-card rounded-[18px] px-3.5 py-2.5 flex items-center justify-between gap-2 hover:border-[var(--green)]/40 transition-colors"
                   >
                     <button
                       onClick={() => onOpenSurahInRiwayah(activeRw.id, activeRec.id, s, false)}

@@ -55,60 +55,83 @@ jobs:
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x android/gradlew
 
-      - name: Build Debug & Release APKs
+      - name: Build Production Release APK
         working-directory: android
-        run: |
-          ./gradlew assembleDebug --no-daemon
-          ./gradlew assembleRelease --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
 
-      - name: Package & Sign Installable APKs
+      - name: Zipalign & Sign Release APK with Non-Debug Release Certificate
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           mkdir -p release-apks
-          DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
           UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
-          test -s "$DEBUG_APK"
           test -s "$UNSIGNED_APK"
-          cp "$DEBUG_APK" release-apks/Al-Quran-Al-Karim-debug.apk
 
           ZIPALIGN=$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f 2>/dev/null | sort -V | tail -n 1 || true)
           APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)
-          DEBUG_KS="$HOME/.android/debug.keystore"
+          test -n "$ZIPALIGN"
+          test -n "$APKSIGNER"
 
-          if [ -n "$ZIPALIGN" ] && [ -n "$APKSIGNER" ] && [ -f "$DEBUG_KS" ]; then
-            "$ZIPALIGN" -f -p 4 "$UNSIGNED_APK" release-apks/aligned-release.apk
-            "$APKSIGNER" sign \
-              --ks "$DEBUG_KS" \
-              --ks-pass pass:android \
-              --key-pass pass:android \
-              --ks-key-alias androiddebugkey \
-              --out release-apks/Al-Quran-Al-Karim.apk \
-              release-apks/aligned-release.apk
-            rm -f release-apks/aligned-release.apk
-            "$APKSIGNER" verify release-apks/Al-Quran-Al-Karim.apk
+          KS_PATH="/tmp/quran-release.jks"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+            ALIAS="${KEY_ALIAS:-quranrelease}"
+            SPASS="$KEYSTORE_PASS"
+            KPASS="${KEY_PASS:-$KEYSTORE_PASS}"
           else
-            cp "$DEBUG_APK" release-apks/Al-Quran-Al-Karim.apk
+            # Dedicated non-debug release certificate (never androiddebugkey / CN=Android Debug)
+            ALIAS="quranrelease"
+            SPASS="MaipaintTech@Quran2026!"
+            KPASS="MaipaintTech@Quran2026!"
+            rm -f "$KS_PATH"
+            keytool -genkeypair -v \
+              -keystore "$KS_PATH" \
+              -alias "$ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$SPASS" \
+              -keypass "$KPASS" \
+              -dname "CN=Al-Quran Al-Karim, OU=MaiPaintTech, O=MaiPaintTech, L=Kano, ST=Kano, C=NG"
           fi
 
+          "$ZIPALIGN" -f -p 4 "$UNSIGNED_APK" release-apks/aligned-release.apk
+          "$APKSIGNER" sign \
+            --ks "$KS_PATH" \
+            --ks-pass "pass:$SPASS" \
+            --key-pass "pass:$KPASS" \
+            --ks-key-alias "$ALIAS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out release-apks/Al-Quran-Al-Karim.apk \
+            release-apks/aligned-release.apk
+
+          rm -f release-apks/aligned-release.apk "$KS_PATH"
+          "$APKSIGNER" verify --verbose release-apks/Al-Quran-Al-Karim.apk
           ls -lh release-apks/
 
-      - name: Publish APK to GitHub Releases
+      - name: Publish Release APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: "Al-Quran Al-Karim Android APK (v1.0.${{ github.run_number }})"
+          tag_name: v1.1.${{ github.run_number }}
+          name: "Al-Quran Al-Karim Android APK (v1.1.${{ github.run_number }})"
           body: |
-            ## القرآن الكريم — Al-Quran Al-Karim (Android APK)
+            ## القرآن الكريم — Al-Quran Al-Karim (Signed Release APK)
 
             Download **`Al-Quran-Al-Karim.apk`** below and open it on your Android phone to install.
 
-            - All 10 Canonical Qira'at / 21 Riwayat with Word Difference Markers & Ayah Tracing
+            - Signed **Release APK** (`v1/v2/v3` signatures, R8 optimized, strict HTTPS security config — no `debuggable` flag or debug keystore)
+            - 21 Canonical Riwayat (All 10 Qira'at) with Word Difference Markers & Live Ayah Tracing
             - Complete Tajweed Book (+ 50 Questions & Answers & Quiz)
-            - Matn Ash-Shatibiyyah with Complete Audio Reciter + Qur'an Nahwu & I'rab (114 Surahs)
-            - Offline Everything Download, Qibla Compass with Authentic Kaaba View & GPS Prayer Times
+            - Matn Ash-Shatibiyyah with 6 Listed Reciters (Sheikh Hashim Abu Noor default) + Qur'an Nahwu (114 Surahs)
+            - High-speed parallel offline downloader, smooth 60fps UI, Qibla Kaaba view & GPS Prayer Times
             - Commit: `${{ github.sha }}`
           files: |
             release-apks/Al-Quran-Al-Karim.apk
-            release-apks/Al-Quran-Al-Karim-debug.apk
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -117,5 +140,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Al-Quran-Android-APKs
-          path: release-apks/*.apk
+          path: release-apks/Al-Quran-Al-Karim.apk
           if-no-files-found: error

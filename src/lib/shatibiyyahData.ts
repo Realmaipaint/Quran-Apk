@@ -208,8 +208,14 @@ export const SHATIBIYYAH_RECITERS: ShatibiyyahReciter[] = [
   },
 ];
 
+export const SHATIBIYYAH_DEFAULT_RECITER_ID = 'abunoor';
+
 export function shatibiyyahReciterOf(reciterId?: string): ShatibiyyahReciter {
-  return SHATIBIYYAH_RECITERS.find((r) => r.id === reciterId) || SHATIBIYYAH_RECITERS[0];
+  return (
+    SHATIBIYYAH_RECITERS.find((r) => r.id === reciterId) ||
+    SHATIBIYYAH_RECITERS.find((r) => r.id === SHATIBIYYAH_DEFAULT_RECITER_ID) ||
+    SHATIBIYYAH_RECITERS[0]
+  );
 }
 
 export function shatibiyyahTrackTitle(trackIdx0: number, reciterId?: string): string {
