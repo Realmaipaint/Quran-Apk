@@ -221,19 +221,40 @@ export function shatibiyyahReciterOf(reciterId?: string): ShatibiyyahReciter {
 export function shatibiyyahTrackTitle(trackIdx0: number, reciterId?: string): string {
   const rec = shatibiyyahReciterOf(reciterId);
   const clamped = Math.min(Math.max(0, trackIdx0), rec.trackCount - 1);
+  if (rec.id === 'abunoor') {
+    if (clamped === 0) return '00 - المقدمة الصوتية';
+    if (clamped === 78) return '78 - باب خاتمة الشاطبية';
+    const fileTitle = SHATIBIYYAH_AUDIO_FILES[clamped - 1];
+    if (fileTitle) return fileTitle.replace('.mp3', '');
+  }
   if (clamped < SHATIBIYYAH_AUDIO_FILES.length) {
     return SHATIBIYYAH_AUDIO_FILES[clamped].replace('.mp3', '');
   }
   return EXTRA_SHATIBIYYAH_TITLES[clamped] || `${clamped + 1}`;
 }
 
-export function shatibiyyahAudioUrl(trackIdx0: number, reciterId = 'munshid'): string {
+export function shatibiyyahAudioUrl(trackIdx0: number, reciterId = 'abunoor'): string {
   return shatibiyyahReciterOf(reciterId).urlForTrack(trackIdx0);
 }
 
-export function matchAudioTrackForChapter(chapterId: number, trackCount = 77): number {
+export function matchAudioTrackForChapter(chapterId: number, reciterId?: string): number {
+  const rec = shatibiyyahReciterOf(reciterId);
+  if (rec.id === 'abunoor') {
+    if (chapterId <= 1) return 1; // 002_uP_bY_mUSLEm.mp3 = مقدمة المتن (Chapter 1)
+    if (chapterId >= 78) return 78; // 079_uP_bY_mUSLEm.mp3 = الخاتمة (Chapter 78)
+    return Math.min(78, Math.max(1, chapterId));
+  }
   if (chapterId <= 1) return 0;
-  return Math.min(chapterId - 1, Math.max(0, trackCount - 1));
+  return Math.min(chapterId - 1, Math.max(0, rec.trackCount - 1));
+}
+
+export function matchChapterForTrack(trackIdx0: number, reciterId?: string): number {
+  const rec = shatibiyyahReciterOf(reciterId);
+  if (rec.id === 'abunoor') {
+    if (trackIdx0 <= 1) return 1;
+    return Math.min(78, trackIdx0);
+  }
+  return Math.min(77, Math.max(1, trackIdx0 + 1));
 }
 
 export const SHATIBIYYAH_FALLBACK: ShatibiyyahFullData = {

@@ -14,6 +14,7 @@ import {
   SkipForward,
   Sparkles,
   Trash2,
+  Volume2,
 } from 'lucide-react';
 import type { Lang } from '../lib/types';
 import { DB, LS } from '../lib/db';
@@ -24,10 +25,12 @@ import {
   SHATIBIYYAH_RECITERS,
   fetchAndCacheShatibiyyah,
   matchAudioTrackForChapter,
+  matchChapterForTrack,
   shatibiyyahAudioUrl,
   shatibiyyahReciterOf,
   shatibiyyahTrackTitle,
   type ShatibiyyahFullData,
+  type ShatibiyyahVerse,
 } from '../lib/shatibiyyahData';
 
 interface ShatibiyyahViewProps {
@@ -39,6 +42,23 @@ interface ShatibiyyahViewProps {
 }
 
 const audioKeyFor = (recId: string, idx: number) => `shatib:${recId}:ch:${idx}`;
+
+function stripTashkeel(str: string): string {
+  return str.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '');
+}
+
+function buildBaytWeights(verses: ShatibiyyahVerse[]) {
+  let total = 0;
+  const ranges = verses.map((v) => {
+    const sadrLen = Math.max(8, stripTashkeel(v.s).length);
+    const ajuzLen = Math.max(8, stripTashkeel(v.a).length);
+    const weight = sadrLen + ajuzLen;
+    const start = total;
+    total += weight;
+    return { v, start, end: total, sadrFrac: sadrLen / weight };
+  });
+  return { total: Math.max(1, total), ranges };
+}
 
 export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
   open,
@@ -63,9 +83,16 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
   const [recSavedCounts, setRecSavedCounts] = useState<Record<string, number>>({});
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const objUrlRef = useRef<string | null>(null);
+  const listContainerRef = useRef<HTMLDivElement | null>(null);
   const playTokenRef = useRef(0);
-  const [trackIdx, setTrackIdx] = useState(0);
+  const pendingSeekBaytRef = useRef<number | null>(null);
+
+  const [trackIdx, setTrackIdx] = useState<number>(() =>
+    matchAudioTrackForChapter(1, LS.get('nq.shatib.rec.v2', SHATIBIYYAH_DEFAULT_RECITER_ID))
+  );
   const [playing, setPlaying] = useState(false);
+  const [tracingBayt, setTracingBayt] = useState<number | null>(null);
+  const [tracingHalf, setTracingHalf] = useState<'sadr' | 'ajuz' | null>(null);
   const [progressSec, setProgressSec] = useState(0);
   const [durationSec, setDurationSec] = useState(0);
   const [rate, setRate] = useState(1);
@@ -82,6 +109,12 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
   rateRef.current = rate;
   const isArRef = useRef(isAr);
   isArRef.current = isAr;
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const openRef = useRef(open);
+  openRef.current = open;
+  const queryRef = useRef(query);
+  queryRef.current = query;
 
   const activeReciter = shatibiyyahReciterOf(reciterId);
 
@@ -134,8 +167,77 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     };
   }, [open, reciterId, loadAllReciterSavedState]);
 
+  const computeTracingForTime = useCallback((curSec: number, durSec: number, tIdx: number, recId: string) => {
+    if (recId === 'abunoor' && tIdx === 0) {
+      return { bayt: null, half: null };
+    }
+    const chId = matchChapterForTrack(tIdx, recId);
+    const chVerses = dataRef.current.verses.filter((v) => v.ch === chId);
+    if (!chVerses.length || !Number.isFinite(durSec) || durSec <= 0) {
+      return { bayt: chVerses[0]?.n ?? null, half: 'sadr' as const };
+    }
+    const leadIn = Math.min(2.2, durSec * 0.05);
+    const tailOut = Math.min(0.8, durSec * 0.02);
+    const activeSpan = Math.max(0.5, durSec - leadIn - tailOut);
+    const frac = Math.min(0.9999, Math.max(0, (curSec - leadIn) / activeSpan));
+
+    const { total, ranges } = buildBaytWeights(chVerses);
+    const targetWeight = frac * total;
+    for (const item of ranges) {
+      if (targetWeight <= item.end || item === ranges[ranges.length - 1]) {
+        const localFrac = (targetWeight - item.start) / Math.max(1, item.end - item.start);
+        return {
+          bayt: item.v.n,
+          half: localFrac < item.sadrFrac ? ('sadr' as const) : ('ajuz' as const),
+        };
+      }
+    }
+    return { bayt: chVerses[0].n, half: 'sadr' as const };
+  }, []);
+
+  const syncBaytTracing = useCallback(() => {
+    const a = audioRef.current;
+    if (!a) return;
+    setProgressSec(a.currentTime || 0);
+    const dur = Number.isFinite(a.duration) ? a.duration : 0;
+    setDurationSec(dur);
+    if (a.paused || a.ended) return;
+
+    const { bayt, half } = computeTracingForTime(
+      a.currentTime || 0,
+      dur,
+      trackIdxRef.current,
+      reciterIdRef.current
+    );
+    setTracingBayt((prev) => (prev === bayt ? prev : bayt));
+    setTracingHalf((prev) => (prev === half ? prev : half));
+  }, [computeTracingForTime]);
+
+  const applyPendingBaytSeek = useCallback((a: HTMLAudioElement) => {
+    const targetBayt = pendingSeekBaytRef.current;
+    if (targetBayt === null) return;
+    const dur = Number.isFinite(a.duration) ? a.duration : 0;
+    if (dur <= 0) return;
+
+    const chId = matchChapterForTrack(trackIdxRef.current, reciterIdRef.current);
+    const chVerses = dataRef.current.verses.filter((v) => v.ch === chId);
+    const { total, ranges } = buildBaytWeights(chVerses);
+    const found = ranges.find((r) => r.v.n === targetBayt);
+    pendingSeekBaytRef.current = null;
+    if (found) {
+      const leadIn = Math.min(2.2, dur * 0.05);
+      const tailOut = Math.min(0.8, dur * 0.02);
+      const activeSpan = Math.max(0.5, dur - leadIn - tailOut);
+      const seekSec = leadIn + (found.start / total) * activeSpan;
+      a.currentTime = Math.max(0, Math.min(dur - 0.3, seekSec));
+      setProgressSec(a.currentTime);
+      setTracingBayt(targetBayt);
+      setTracingHalf('sadr');
+    }
+  }, []);
+
   const playTrack = useCallback(
-    async (idx: number, overrideRecId?: string) => {
+    async (idx: number, overrideRecId?: string, seekBayt?: number) => {
       const a = audioRef.current;
       if (!a) return;
       const targetRecId = overrideRecId || reciterIdRef.current;
@@ -144,9 +246,20 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
       const tok = ++playTokenRef.current;
 
       onStopMainAudio();
+      pendingSeekBaytRef.current = seekBayt ?? null;
       setTrackIdx(clampedIdx);
+      trackIdxRef.current = clampedIdx;
       setProgressSec(0);
       setDurationSec(0);
+
+      // Sync visible chapter to track automatically unless user is filtering via search
+      const mappedCh = matchChapterForTrack(clampedIdx, rec.id);
+      if (!queryRef.current.trim()) {
+        setChapterId(mappedCh);
+      }
+      const chVerses = dataRef.current.verses.filter((v) => v.ch === mappedCh);
+      setTracingBayt(seekBayt ?? chVerses[0]?.n ?? null);
+      setTracingHalf('sadr');
 
       let blob: Blob | undefined;
       try {
@@ -184,6 +297,31 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     [onStopMainAudio, onToast]
   );
 
+  const playBayt = useCallback(
+    (v: ShatibiyyahVerse) => {
+      const targetTrack = matchAudioTrackForChapter(v.ch, reciterIdRef.current);
+      const a = audioRef.current;
+      if (
+        a &&
+        a.getAttribute('src') &&
+        trackIdxRef.current === targetTrack &&
+        Number.isFinite(a.duration) &&
+        a.duration > 0
+      ) {
+        pendingSeekBaytRef.current = v.n;
+        applyPendingBaytSeek(a);
+        if (a.paused) {
+          onStopMainAudio();
+          a.playbackRate = rateRef.current;
+          a.play().catch(() => {});
+        }
+        return;
+      }
+      playTrack(targetTrack, reciterIdRef.current, v.n);
+    },
+    [applyPendingBaytSeek, onStopMainAudio, playTrack]
+  );
+
   useEffect(() => {
     const a = new Audio();
     a.preload = 'auto';
@@ -193,9 +331,10 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     const onPause = () => {
       if (!a.ended) setPlaying(false);
     };
-    const onTime = () => {
-      setProgressSec(a.currentTime || 0);
-      setDurationSec(Number.isFinite(a.duration) ? a.duration : 0);
+    const onLoadedMeta = () => {
+      if (Number.isFinite(a.duration)) setDurationSec(a.duration);
+      applyPendingBaytSeek(a);
+      syncBaytTracing();
     };
     const onEnded = () => {
       const rec = shatibiyyahReciterOf(reciterIdRef.current);
@@ -204,23 +343,46 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
         playTrack(next, rec.id);
       } else {
         setPlaying(false);
+        setTracingBayt(null);
+        setTracingHalf(null);
       }
     };
 
     a.addEventListener('play', onPlay);
     a.addEventListener('pause', onPause);
-    a.addEventListener('timeupdate', onTime);
+    a.addEventListener('loadedmetadata', onLoadedMeta);
+    a.addEventListener('canplay', onLoadedMeta);
+    a.addEventListener('timeupdate', syncBaytTracing);
+    a.addEventListener('seeked', syncBaytTracing);
     a.addEventListener('ended', onEnded);
+
+    const ticker = window.setInterval(() => {
+      if (openRef.current && !a.paused) syncBaytTracing();
+    }, 120);
+
     return () => {
+      window.clearInterval(ticker);
       a.pause();
       a.removeAttribute('src');
       a.removeEventListener('play', onPlay);
       a.removeEventListener('pause', onPause);
-      a.removeEventListener('timeupdate', onTime);
+      a.removeEventListener('loadedmetadata', onLoadedMeta);
+      a.removeEventListener('canplay', onLoadedMeta);
+      a.removeEventListener('timeupdate', syncBaytTracing);
+      a.removeEventListener('seeked', syncBaytTracing);
       a.removeEventListener('ended', onEnded);
       if (objUrlRef.current) URL.revokeObjectURL(objUrlRef.current);
     };
-  }, [playTrack]);
+  }, [applyPendingBaytSeek, playTrack, syncBaytTracing]);
+
+  // Auto-scroll smoothly to active traced Bayt during playback
+  useEffect(() => {
+    if (!open || !playing || !tracingBayt) return;
+    const el = listContainerRef.current?.querySelector(`[data-bayt="${tracingBayt}"]`);
+    if (el) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [open, playing, tracingBayt, chapterId]);
 
   useEffect(() => {
     if (!open) {
@@ -234,8 +396,10 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
   const handleSelectReciter = (nextRecId: string, autoPlayNow = false) => {
     const wasPlaying = playing || (!!audioRef.current && !audioRef.current.paused);
     const shouldPlay = autoPlayNow || wasPlaying;
+    const nextIdx = matchAudioTrackForChapter(chapterId, nextRecId);
+
     if (nextRecId === reciterId) {
-      if (autoPlayNow) playTrack(trackIdx, nextRecId);
+      if (autoPlayNow) playTrack(nextIdx, nextRecId);
       return;
     }
     cancelDlRef.current = true;
@@ -243,7 +407,6 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     playTokenRef.current++;
 
     const nextRec = shatibiyyahReciterOf(nextRecId);
-    const nextIdx = Math.min(trackIdx, nextRec.trackCount - 1);
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -252,7 +415,10 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     setPlaying(false);
     setProgressSec(0);
     setDurationSec(0);
+    setTracingBayt(null);
+    setTracingHalf(null);
     setTrackIdx(nextIdx);
+    trackIdxRef.current = nextIdx;
     setReciterId(nextRecId);
     reciterIdRef.current = nextRecId;
     LS.set('nq.shatib.rec.v2', nextRecId);
@@ -269,7 +435,7 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     const a = audioRef.current;
     if (!a) return;
     if (!a.getAttribute('src')) {
-      playTrack(trackIdx);
+      playTrack(matchAudioTrackForChapter(chapterId, reciterId));
       return;
     }
     if (a.paused) {
@@ -437,9 +603,13 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
               {isAr ? 'متن الشاطبية كاملاً بالصوت' : 'Complete Matn Ash-Shatibiyyah'}
             </h2>
             <p className="text-[11px] text-[var(--green2)]/80">
-              {isAr
-                ? `حرز الأماني ووجه التهاني · ١١٧٣ بيتاً + ${toAr(SHATIBIYYAH_RECITERS.length)} قرّاء كاملين`
-                : `1,173 Verses · 78 Chapters · ${SHATIBIYYAH_RECITERS.length} Complete Reciters`}
+              {playing && tracingBayt
+                ? isAr
+                  ? `تتبع مباشر الآن · البيت ${toAr(tracingBayt)} من ١١٧٣`
+                  : `Live Tracing · Bayt ${tracingBayt} of 1,173`
+                : isAr
+                ? `حرز الأماني ووجه التهاني · ١١٧٣ بيتاً + ${toAr(SHATIBIYYAH_RECITERS.length)} قرّاء`
+                : `1,173 Verses · 78 Chapters · ${SHATIBIYYAH_RECITERS.length} Reciters`}
             </p>
           </div>
           <button
@@ -451,15 +621,23 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto clean-scroll bg-[var(--bg)] rounded-t-[28px] -mt-2 px-4 pt-4 pb-28">
+      <div
+        ref={listContainerRef}
+        className="flex-1 overflow-y-auto clean-scroll bg-[var(--bg)] rounded-t-[28px] -mt-2 px-4 pt-4 pb-28"
+      >
         <div className="max-w-4xl mx-auto space-y-3.5">
-          {/* Active Shatibiyyah Audio Player Card */}
+          {/* Active Shatibiyyah Audio Player Card + Live Bayt Tracing Pill */}
           <div className="surah-card rounded-2xl p-3.5 bg-[var(--mint)]/45 border-[var(--green)]/30 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[11px] font-bold text-[var(--green)] flex items-center gap-1 truncate">
+                <div className="text-[11px] font-bold text-[var(--green)] flex items-center gap-1.5 truncate">
                   <Headphones className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">{isAr ? activeReciter.ar : activeReciter.en}</span>
+                  {playing && tracingBayt && (
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--green)] text-[var(--on-green)] text-[10px] font-bold shrink-0 tabular-nums">
+                      {isAr ? `تتبع: بيت ${toAr(tracingBayt)}` : `Tracing #${tracingBayt}`}
+                    </span>
+                  )}
                 </div>
                 <div className="text-sm font-bold text-[var(--green2)] truncate mt-0.5">
                   {currentTrackTitle}
@@ -561,6 +739,7 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
                     const v = Number(e.target.value);
                     if (audioRef.current) audioRef.current.currentTime = v;
                     setProgressSec(v);
+                    syncBaytTracing();
                   }}
                   className="w-full accent-[var(--green)]"
                 />
@@ -750,7 +929,7 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
                 )}
               </div>
               <button
-                onClick={() => playTrack(matchAudioTrackForChapter(activeChapter.id, trackTotal))}
+                onClick={() => playTrack(matchAudioTrackForChapter(activeChapter.id, reciterId))}
                 className="min-h-[36px] px-3.5 rounded-full bg-[var(--green)] text-[var(--on-green)] text-xs font-bold flex items-center gap-1.5 shrink-0 active:scale-95 transition-transform"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
@@ -765,31 +944,78 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
             </div>
           )}
 
-          {/* Abyat Poem Display */}
+          {/* Abyat Poem Display with Live Bayt + Sadr/Ajuz Tracing */}
           <div className="space-y-2.5">
             {filteredVerses.map((v) => {
               const comm = v.cid ? data.commentaries[v.cid] : '';
               const expanded = !!v.cid && selectedCid === v.cid;
+              const isTraced = tracingBayt === v.n && (playing || trackIdx === matchAudioTrackForChapter(v.ch, reciterId));
+              const isSadrActive = isTraced && playing && tracingHalf === 'sadr';
+              const isAjuzActive = isTraced && playing && tracingHalf === 'ajuz';
+
               return (
-                <div key={v.n} className="mushaf-page cv-card p-3.5 space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] text-[var(--mute)]">
-                    <span className="font-bold text-[var(--green)] tabular-nums">
-                      {isAr ? `البيت ${toAr(v.n)}` : `Bayt ${v.n}`}
-                    </span>
-                    {comm && (
+                <div
+                  key={v.n}
+                  data-bayt={v.n}
+                  className={`mushaf-page cv-card p-3.5 space-y-1.5 transition-all duration-200 ${
+                    isTraced && playing
+                      ? '!bg-[var(--hl)] ring-2 ring-[var(--green)] shadow-md'
+                      : isTraced
+                      ? 'ring-1 ring-[var(--green)]/50'
+                      : ''
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[11px] text-[var(--mute)] gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-[var(--green)] tabular-nums">
+                        {isAr ? `البيت ${toAr(v.n)}` : `Bayt ${v.n}`}
+                      </span>
+                      {isTraced && playing && (
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--green)] text-[var(--on-green)] text-[10px] font-bold">
+                          {isAr ? 'جاري التتبع' : 'Tracing'}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
                       <button
-                        onClick={() => setSelectedCid(expanded ? null : v.cid || null)}
-                        className="text-[11px] font-bold text-[var(--green2)] flex items-center gap-1"
+                        onClick={() => playBayt(v)}
+                        className="text-[11px] font-bold text-[var(--green)] flex items-center gap-1 hover:underline"
                       >
-                        <BookOpen className="w-3 h-3" />
-                        <span>{expanded ? (isAr ? 'إخفاء الشرح' : 'Hide') : isAr ? 'شرح الوافي' : 'Commentary'}</span>
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>{isAr ? 'استماع' : 'Listen'}</span>
                       </button>
-                    )}
+                      {comm && (
+                        <button
+                          onClick={() => setSelectedCid(expanded ? null : v.cid || null)}
+                          className="text-[11px] font-bold text-[var(--green2)] flex items-center gap-1"
+                        >
+                          <BookOpen className="w-3 h-3" />
+                          <span>{expanded ? (isAr ? 'إخفاء الشرح' : 'Hide') : isAr ? 'شرح الوافي' : 'Commentary'}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="font-quran text-xl sm:text-2xl leading-[2] text-[var(--ink)] space-y-1 text-center" dir="rtl">
-                    <div>{v.s}</div>
-                    <div className="text-[var(--green2)]">{v.a}</div>
+                  <div
+                    onClick={() => playBayt(v)}
+                    className="font-quran text-xl sm:text-2xl leading-[2] text-[var(--ink)] space-y-1 text-center cursor-pointer"
+                    dir="rtl"
+                  >
+                    <div
+                      className={`rounded-lg px-2 py-0.5 transition-colors ${
+                        isSadrActive ? 'bg-[var(--green)]/15 text-[var(--green2)]' : ''
+                      }`}
+                    >
+                      {v.s}
+                    </div>
+                    <div
+                      className={`rounded-lg px-2 py-0.5 transition-colors ${
+                        isAjuzActive ? 'bg-[var(--green)]/15 font-bold text-[var(--green2)]' : 'text-[var(--green2)]'
+                      }`}
+                    >
+                      {v.a}
+                    </div>
                   </div>
 
                   {expanded && comm && (
