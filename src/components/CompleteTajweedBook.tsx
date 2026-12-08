@@ -3,6 +3,7 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   HelpCircle,
@@ -47,7 +48,8 @@ export const CompleteTajweedBook: React.FC<CompleteTajweedBookProps> = ({
   const [tab, setTab] = useState<BookTab>('book');
   const [activeChapterId, setActiveChapterId] = useState<string>(TAJWEED_BOOK_CHAPTERS[0].id);
   const [qaQuery, setQaQuery] = useState('');
-  const [expandedQa, setExpandedQa] = useState<Record<number, boolean>>({});
+  const [expandedQa, setExpandedQa] = useState<Record<number, boolean>>({ 1: true });
+  const [showAllQa, setShowAllQa] = useState(false);
   const [quizIdx, setQuizIdx] = useState(0);
   const [quizSelected, setQuizSelected] = useState<Record<number, number>>({});
 
@@ -237,27 +239,40 @@ export const CompleteTajweedBook: React.FC<CompleteTajweedBookProps> = ({
 
           {tab === 'qa50' && (
             <>
-              <div className="relative">
-                <Search className="w-4 h-4 text-[var(--mute)] absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
-                <input
-                  type="search"
-                  value={qaQuery}
-                  onChange={(e) => setQaQuery(e.target.value)}
-                  placeholder={isAr ? 'ابحث في الـ ٥٠ سؤالاً (المد، القلقلة، النون...)' : 'Search 50 Tajweed Q&A...'}
-                  className="w-full min-h-[42px] rounded-2xl bg-[var(--card)] border border-[var(--line)] ps-10 pe-3 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--green)]"
-                />
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-[var(--mute)] absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={qaQuery}
+                    onChange={(e) => setQaQuery(e.target.value)}
+                    placeholder={isAr ? 'ابحث في الـ ٥٠ سؤالاً (المد، القلقلة، النون...)' : 'Search 50 Tajweed Q&A...'}
+                    className="w-full min-h-[42px] rounded-2xl bg-[var(--card)] border border-[var(--line)] ps-10 pe-3 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--green)]"
+                  />
+                </div>
+                <button
+                  onClick={() => setShowAllQa((v) => !v)}
+                  className="min-h-[42px] px-3 rounded-2xl bg-[var(--mint)] text-[var(--green2)] border border-[var(--line)] text-xs font-bold shrink-0"
+                >
+                  {showAllQa ? (isAr ? 'طيّ الكل' : 'Collapse') : isAr ? 'إظهار الكل' : 'Expand All'}
+                </button>
               </div>
 
               <div className="space-y-2.5">
                 {filteredQa.map((item) => {
-                  const isOpen = !!expandedQa[item.id];
+                  const isOpen = showAllQa || !!expandedQa[item.id];
                   const ay = item.ayahNum ? ayahs[item.ayahNum - 1] : null;
                   return (
                     <div key={item.id} className="surah-card rounded-2xl p-3.5 space-y-2">
                       <button
-                        onClick={() =>
-                          setExpandedQa((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                        }
+                        onClick={() => {
+                          if (showAllQa) {
+                            setShowAllQa(false);
+                            setExpandedQa({ [item.id]: false });
+                          } else {
+                            setExpandedQa((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
+                          }
+                        }}
                         className="w-full text-start flex items-start gap-3"
                       >
                         <span className="w-7 h-7 rounded-full bg-[var(--green)] text-[var(--on-green)] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums mt-0.5">
@@ -271,35 +286,46 @@ export const CompleteTajweedBook: React.FC<CompleteTajweedBookProps> = ({
                             {isAr ? item.qAr : item.qEn}
                           </div>
                         </div>
+                        <ChevronDown
+                          className={`w-4 h-4 text-[var(--mute)] shrink-0 mt-1 transition-transform ${
+                            isOpen ? 'rotate-180' : ''
+                          }`}
+                        />
                       </button>
 
-                      <div className="rounded-xl bg-[var(--mint)]/55 border border-[var(--line)] p-3 text-xs sm:text-sm text-[var(--ink)] leading-relaxed">
-                        <span className="font-bold text-[var(--green2)]">
-                          {isAr ? 'الجواب: ' : 'Answer: '}
-                        </span>
-                        <span>{isAr || !isOpen ? item.aAr : item.aEn}</span>
-                        {!isAr && (
-                          <p className="text-[11px] text-[var(--mute)] mt-1">{item.aEn}</p>
-                        )}
-                        {ay && (
-                          <div className="mt-2 pt-2 border-t border-[var(--line)] flex items-center justify-between gap-2">
-                            <span className="font-quran text-lg text-[var(--ink)]" dir="rtl">
-                              <TajweedText
-                                text={ay.x}
-                                taggedText={tajweedTexts?.[ay.n - 1]}
-                                enabled
-                              />
+                      {isOpen && (
+                        <div className="rounded-xl bg-[var(--mint)]/55 border border-[var(--line)] p-3 text-xs sm:text-sm text-[var(--ink)] leading-relaxed space-y-1.5">
+                          <div>
+                            <span className="font-bold text-[var(--green2)]">
+                              {isAr ? 'الجواب: ' : 'Answer: '}
                             </span>
-                            <button
-                              onClick={() => onPlayAyah(ay.n, ay.n)}
-                              className="px-2.5 py-1 rounded-full bg-[var(--green)] text-[var(--on-green)] text-[11px] font-bold flex items-center gap-1 shrink-0"
-                            >
-                              <Volume2 className="w-3 h-3" />
-                              <span>{isAr ? 'استمع' : 'Listen'}</span>
-                            </button>
+                            <span>{isAr ? item.aAr : item.aEn}</span>
                           </div>
-                        )}
-                      </div>
+                          {!isAr && (
+                            <p className="text-[11px] text-[var(--mute)] text-right" dir="rtl">
+                              {item.aAr}
+                            </p>
+                          )}
+                          {ay && (
+                            <div className="mt-2 pt-2 border-t border-[var(--line)] flex items-center justify-between gap-2">
+                              <span className="font-quran text-lg text-[var(--ink)]" dir="rtl">
+                                <TajweedText
+                                  text={ay.x}
+                                  taggedText={tajweedTexts?.[ay.n - 1]}
+                                  enabled
+                                />
+                              </span>
+                              <button
+                                onClick={() => onPlayAyah(ay.n, ay.n)}
+                                className="px-2.5 py-1 rounded-full bg-[var(--green)] text-[var(--on-green)] text-[11px] font-bold flex items-center gap-1 shrink-0"
+                              >
+                                <Volume2 className="w-3 h-3" />
+                                <span>{isAr ? 'استمع' : 'Listen'}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

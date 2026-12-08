@@ -780,9 +780,19 @@ export function App() {
       a.removeAttribute('src');
     }
     const st = playerStateRef.current;
+    ++st.tk;
+    if (st.objUrl) {
+      URL.revokeObjectURL(st.objUrl);
+      st.objUrl = null;
+    }
     st.cur = 0;
     st.ready = false;
+    st.riwayahSurah = 0;
+    st.riwayahReciterKey = '';
+    st.timings = [];
+    st.stopAtMs = 0;
     setPlayingAyah(0);
+    setHighlightAyah(null);
     setIsPlaying(false);
   }, []);
 
@@ -880,8 +890,23 @@ export function App() {
         return next;
       });
 
-      if ((patch.reciter || patch.riwayahReciterId) && playerStateRef.current.cur && isPlaying) {
-        setTimeout(() => playN(playerStateRef.current.cur), 50);
+      if (patch.reciter || patch.riwayahReciterId) {
+        const st = playerStateRef.current;
+        const resumeAyah = st.cur;
+        ++st.tk;
+        st.ready = false;
+        st.riwayahSurah = 0;
+        st.riwayahReciterKey = '';
+        st.stopAtMs = 0;
+        if (audioRef.current) {
+          audioRef.current.pause();
+          audioRef.current.removeAttribute('src');
+        }
+        if (resumeAyah > 0 && isPlaying) {
+          setTimeout(() => playN(resumeAyah), 50);
+        } else {
+          setIsPlaying(false);
+        }
       }
 
       if (reloadTr !== undefined && quranRef.current) {
@@ -1263,11 +1288,11 @@ export function App() {
                 const blob = await r.blob();
                 await DB.set('audio', `${rec.id}:${n}`, blob);
                 have.add(n);
-                job.done++;
-                if (job.done % 8 === 0) {
-                  bump();
-                  refreshDownloadedCounts();
-                }
+              }
+              job.done++;
+              if (job.done % 8 === 0) {
+                bump();
+                refreshDownloadedCounts();
               }
             } catch (e: any) {
               if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
@@ -1579,11 +1604,11 @@ export function App() {
             onTogglePlay={togglePlay}
             onPrevAyah={() => {
               const c = playerStateRef.current.cur || (quran.pages[readerPage]?.[0] ?? 0) + 1;
-              if (c > 1) playN(c - 1);
+              if (c > 1) playFrom(c - 1);
             }}
             onNextAyah={() => {
               const c = playerStateRef.current.cur || (quran.pages[readerPage]?.[0] ?? 0) + 1;
-              if (c < 6236) playN(c + 1);
+              if (c < 6236) playFrom(c + 1);
             }}
             onToggleBookmark={toggleBookmark}
             onDownloadSurah={(sno) => {

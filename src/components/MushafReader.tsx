@@ -344,14 +344,42 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
               } ${isHidden ? 'hifz-hidden' : ''}`}
               style={{ fontSize: 'var(--fs)' }}
             >
-              <TajweedText
-                text={getAyahDisplayText(y)}
-                taggedText={isHafs ? tajweedTexts?.[y.n - 1] : undefined}
-                enabled={settings.tajweed}
-                onRuleTap={(rule) =>
-                  onToast(`${isAr ? rule.ar : rule.en}: ${isAr ? rule.descAr : rule.descEn}`)
-                }
-              />
+              {rwMark && rwMark.diffWordIndices.length > 0 ? (
+                getAyahDisplayText(y)
+                  .split(/\s+/)
+                  .map((w, wi) => {
+                    const marked = rwMark.diffWordIndices.includes(wi);
+                    return (
+                      <React.Fragment key={wi}>
+                        <span
+                          className={
+                            marked
+                              ? 'underline decoration-dotted decoration-[var(--gold)] bg-amber-500/15 rounded px-0.5'
+                              : ''
+                          }
+                          title={marked ? (isAr ? rwMark.reasonAr : rwMark.reasonEn) : undefined}
+                        >
+                          <TajweedText
+                            text={w}
+                            enabled={settings.tajweed}
+                            onRuleTap={(rule) =>
+                              onToast(`${isAr ? rule.ar : rule.en}: ${isAr ? rule.descAr : rule.descEn}`)
+                            }
+                          />
+                        </span>{' '}
+                      </React.Fragment>
+                    );
+                  })
+              ) : (
+                <TajweedText
+                  text={getAyahDisplayText(y)}
+                  taggedText={isHafs ? tajweedTexts?.[y.n - 1] : undefined}
+                  enabled={settings.tajweed}
+                  onRuleTap={(rule) =>
+                    onToast(`${isAr ? rule.ar : rule.en}: ${isAr ? rule.descAr : rule.descEn}`)
+                  }
+                />
+              )}
               {rwMark && (
                 <span
                   className="inline-flex items-center justify-center text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/15 border border-amber-500/40 rounded px-1 mx-0.5 align-middle"
@@ -551,7 +579,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
           const dx = e.changedTouches[0].clientX - touchRef.current.x;
           const dy = e.changedTouches[0].clientY - touchRef.current.y;
           if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2 && Date.now() - touchRef.current.t < 600) {
-            turnPage(dx > 0 ? 1 : -1);
+            turnPage(isAr ? (dx > 0 ? 1 : -1) : dx < 0 ? 1 : -1);
           }
         }}
       >
@@ -728,7 +756,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
               <button
                 onClick={() => {
                   const txt =
-                    `${selAyahObj.x} ﴿${toAr(selAyahObj.a)}﴾ [${selSurah.name} ${selAyahObj.s}:${selAyahObj.a}]` +
+                    `${getAyahDisplayText(selAyahObj)} ﴿${toAr(selAyahObj.a)}﴾ [${selSurah.name} ${selAyahObj.s}:${selAyahObj.a}]` +
                     (translation ? `\n${translation[selAyahObj.n - 1] || ''}` : '');
                   if (navigator.clipboard) {
                     navigator.clipboard
@@ -748,7 +776,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
               <button
                 onClick={() => {
                   const txt =
-                    `${selAyahObj.x} ﴿${toAr(selAyahObj.a)}﴾ [${selSurah.name} ${selAyahObj.s}:${selAyahObj.a}]` +
+                    `${getAyahDisplayText(selAyahObj)} ﴿${toAr(selAyahObj.a)}﴾ [${selSurah.name} ${selAyahObj.s}:${selAyahObj.a}]` +
                     (translation ? `\n${translation[selAyahObj.n - 1] || ''}` : '');
                   if (navigator.share) {
                     navigator.share({ text: txt }).catch(() => {});

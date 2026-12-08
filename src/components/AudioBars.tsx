@@ -47,7 +47,7 @@ export const AudioBars: React.FC<AudioBarsProps> = ({
   const rw = riwayahOf(riwayahId);
   const rwRec = riwayahReciterOf(riwayahId, riwayahReciterId || '');
   const reciterLabel =
-    riwayahId === 'hafs'
+    riwayahId === 'hafs' && riwayahReciterId !== 'hafs.akhdar'
       ? isAr
         ? r.ar
         : r.en

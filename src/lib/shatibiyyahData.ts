@@ -29,9 +29,18 @@ export interface ShatibiyyahFullData {
   };
 }
 
+export interface ShatibiyyahReciter {
+  id: string;
+  ar: string;
+  en: string;
+  styleAr: string;
+  styleEn: string;
+  trackCount: number;
+  urlForTrack: (idx0: number) => string;
+}
+
 /**
- * Verified Archive.org MP3 tracks for complete Matn Ash-Shatibiyyah (recited by Sheikh Muhammad Al-Munshid).
- * Item: https://archive.org/details/ramy_30
+ * 77 named chapter files matching chapters 1..77 of Matn Ash-Shatibiyyah.
  */
 export const SHATIBIYYAH_AUDIO_FILES: string[] = [
   '01 - خطبة الكتاب.mp3',
@@ -113,15 +122,112 @@ export const SHATIBIYYAH_AUDIO_FILES: string[] = [
   '77 - باب مخارج الحروف وصفاتها.mp3',
 ];
 
-export function shatibiyyahAudioUrl(trackIdx0: number): string {
-  const file = SHATIBIYYAH_AUDIO_FILES[trackIdx0] || SHATIBIYYAH_AUDIO_FILES[0];
-  return `https://archive.org/download/ramy_30/${encodeURIComponent(file)}`;
+const EXTRA_SHATIBIYYAH_TITLES: Record<number, string> = {
+  77: '78 - باب خاتمة الشاطبية',
+  78: '79 - خاتمة حرز الأماني',
+};
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const pad3 = (n: number) => String(n).padStart(3, '0');
+
+/**
+ * 6 Verified Complete Archive.org Matn Ash-Shatibiyyah Reciters (live-verified audio/mpeg).
+ */
+export const SHATIBIYYAH_RECITERS: ShatibiyyahReciter[] = [
+  {
+    id: 'munshid',
+    ar: 'الشيخ محمد المنشد',
+    en: 'Sheikh Muhammad Al-Munshid',
+    styleAr: 'قراءة منغّمة متقنة · ٧٧ باباً',
+    styleEn: 'Melodic Classical Recitation · 77 Tracks',
+    trackCount: 77,
+    urlForTrack: (idx0) => {
+      const safe = Math.min(Math.max(0, idx0), SHATIBIYYAH_AUDIO_FILES.length - 1);
+      return `https://archive.org/download/ramy_30/${encodeURIComponent(SHATIBIYYAH_AUDIO_FILES[safe])}`;
+    },
+  },
+  {
+    id: 'ayman',
+    ar: 'د. أيمن رشدي سويد',
+    en: 'Dr. Ayman Rushdi Suwayd',
+    styleAr: 'تحقيق تعليمي متقن · ٧٧ باباً',
+    styleEn: 'Scholarly Instructional · 77 Tracks',
+    trackCount: 77,
+    urlForTrack: (idx0) => {
+      const n = Math.min(Math.max(1, idx0 + 1), 77);
+      return `https://archive.org/download/shatibiyyah_ayman/${pad2(n)}.mp3`;
+    },
+  },
+  {
+    id: 'sofi',
+    ar: 'الشيخ عبد الرشيد صوفي',
+    en: 'Sheikh Abdul Rashid Sufi',
+    styleAr: 'إلقاء رصين خاشع · ٧٧ باباً',
+    styleEn: 'Measured Reverent Style · 77 Tracks',
+    trackCount: 77,
+    urlForTrack: (idx0) => {
+      const n = Math.min(Math.max(1, idx0 + 1), 77);
+      return `https://archive.org/download/shatibiyyah_sofi/${pad2(n)}.mp3`;
+    },
+  },
+  {
+    id: 'afasy',
+    ar: 'الشيخ مشاري راشد العفاسي',
+    en: 'Sheikh Mishary Alafasy',
+    styleAr: 'صوت نديّ مشهور · ٧٧ باباً',
+    styleEn: 'Clear Melodious Voice · 77 Tracks',
+    trackCount: 77,
+    urlForTrack: (idx0) => {
+      const n = Math.min(Math.max(1, idx0 + 1), 77);
+      return `https://archive.org/download/shatibiyyah_afasy/${pad2(n)}.mp3`;
+    },
+  },
+  {
+    id: 'yaser',
+    ar: 'الشيخ ياسر سلامة',
+    en: 'Sheikh Yasser Salamah',
+    styleAr: 'نظم تعليمي واضح · ٧٧ باباً',
+    styleEn: 'Clear Didactic Recitation · 77 Tracks',
+    trackCount: 77,
+    urlForTrack: (idx0) => {
+      const n = Math.min(Math.max(1, idx0 + 1), 77);
+      return `https://archive.org/download/shatibiyyah_yaser/${pad2(n)}.mp3`;
+    },
+  },
+  {
+    id: 'abunoor',
+    ar: 'الشيخ هاشم أبو نور',
+    en: 'Sheikh Hashim Abu Noor',
+    styleAr: 'متن كامل منسّق · ٧٩ مقطعاً',
+    styleEn: 'Complete Structured Matn · 79 Tracks',
+    trackCount: 79,
+    urlForTrack: (idx0) => {
+      const n = Math.min(Math.max(1, idx0 + 1), 79);
+      return `https://archive.org/download/2.Herz_Al_Ameni_uP_bY_mUSLEm/${pad3(n)}_uP_bY_mUSLEm.mp3`;
+    },
+  },
+];
+
+export function shatibiyyahReciterOf(reciterId?: string): ShatibiyyahReciter {
+  return SHATIBIYYAH_RECITERS.find((r) => r.id === reciterId) || SHATIBIYYAH_RECITERS[0];
 }
 
-export function matchAudioTrackForChapter(chapterId: number): number {
+export function shatibiyyahTrackTitle(trackIdx0: number, reciterId?: string): string {
+  const rec = shatibiyyahReciterOf(reciterId);
+  const clamped = Math.min(Math.max(0, trackIdx0), rec.trackCount - 1);
+  if (clamped < SHATIBIYYAH_AUDIO_FILES.length) {
+    return SHATIBIYYAH_AUDIO_FILES[clamped].replace('.mp3', '');
+  }
+  return EXTRA_SHATIBIYYAH_TITLES[clamped] || `${clamped + 1}`;
+}
+
+export function shatibiyyahAudioUrl(trackIdx0: number, reciterId = 'munshid'): string {
+  return shatibiyyahReciterOf(reciterId).urlForTrack(trackIdx0);
+}
+
+export function matchAudioTrackForChapter(chapterId: number, trackCount = 77): number {
   if (chapterId <= 1) return 0;
-  if (chapterId <= 77) return chapterId - 1;
-  return 76;
+  return Math.min(chapterId - 1, Math.max(0, trackCount - 1));
 }
 
 export const SHATIBIYYAH_FALLBACK: ShatibiyyahFullData = {
