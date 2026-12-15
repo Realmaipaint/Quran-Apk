@@ -274,7 +274,11 @@ export const IndexView: React.FC<IndexViewProps> = ({
                 {isAr ? `الرواية: ${riwayahOf(riwayahId).ar}` : `Riwayah: ${riwayahOf(riwayahId).en}`}
               </div>
               <div className="text-[11px] text-[var(--mute)] truncate">
-                {isAr
+                {riwayahId === 'hafs' && (!riwayahReciterId || riwayahReciterId === 'hafs.alafasy')
+                  ? isAr
+                    ? `القارئ: ${recOf(reciterId).ar}`
+                    : recOf(reciterId).en
+                  : isAr
                   ? `القارئ: ${riwayahReciterOf(riwayahId, riwayahReciterId).ar}`
                   : riwayahReciterOf(riwayahId, riwayahReciterId).en}
               </div>
@@ -301,11 +305,16 @@ export const IndexView: React.FC<IndexViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {surahFiltered.map((s) => {
                 const startAyah = ayahs[s.start - 1];
+                const useRiwAudio =
+                  riwayahId !== 'hafs' || (!!riwayahReciterId && riwayahReciterId !== 'hafs.alafasy');
                 const dlCount = surahDownloadCount(s);
-                const riwSaved =
-                  riwayahId !== 'hafs' && !!riwayahSurahSaved?.(riwayahReciterId, s.n);
+                const riwSaved = useRiwAudio && !!riwayahSurahSaved?.(riwayahReciterId, s.n);
                 const dlState =
-                  riwSaved || dlCount >= s.count ? 'done' : dlCount > 0 ? 'part' : '';
+                  riwSaved || (!useRiwAudio && dlCount >= s.count)
+                    ? 'done'
+                    : !useRiwAudio && dlCount > 0
+                    ? 'part'
+                    : '';
                 const revLabel =
                   lang === 'ar'
                     ? ARABIC_SURAH_TRANSLATIONS[s.type] || tt(lang, 'makkah')
@@ -359,8 +368,10 @@ export const IndexView: React.FC<IndexViewProps> = ({
                       onClick={() => {
                         if (dlState === 'done') {
                           const label =
-                            riwayahId !== 'hafs'
-                              ? riwayahReciterOf(riwayahId, riwayahReciterId).ar
+                            useRiwAudio
+                              ? isAr
+                                ? riwayahReciterOf(riwayahId, riwayahReciterId).ar
+                                : riwayahReciterOf(riwayahId, riwayahReciterId).en
                               : isAr
                               ? recOf(reciterId).ar
                               : recOf(reciterId).en;

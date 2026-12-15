@@ -209,6 +209,15 @@ export const RECITERS: Reciter[] = [
   { id: 'ar.hudhaify', ar: 'علي الحذيفي', en: 'Ali Al-Hudhaify' },
   { id: 'ar.ahmedajamy', ar: 'أحمد بن علي العجمي', en: 'Ahmed Al-Ajamy' },
   { id: 'ar.muhammadayyoub', ar: 'محمد أيوب', en: 'Muhammad Ayyoub' },
+  { id: 'ar.shaatree', ar: 'أبو بكر الشاطري', en: 'Abu Bakr Ash-Shatri' },
+  { id: 'ar.hanirifai', ar: 'هاني الرفاعي', en: 'Hani Ar-Rifai' },
+  { id: 'ar.abdullahbasfar', ar: 'عبد الله بصفر', en: 'Abdullah Basfar' },
+  { id: 'ar.muhammadjibreel', ar: 'محمد جبريل', en: 'Muhammad Jibreel' },
+  { id: 'ar.aymanswoaid', ar: 'أيمن سويد (المعلم)', en: "Ayman Suwayd (Mu'allim)" },
+  { id: 'ar.ibrahimakhbar', ar: 'إبراهيم الأخضر', en: 'Ibrahim Al-Akhdar' },
+  { id: 'ar.husarymujawwad', ar: 'محمود الحصري (المجود)', en: 'Al-Husary (Mujawwad)' },
+  { id: 'ar.minshawimujawwad', ar: 'محمد المنشاوي (المجود)', en: 'Al-Minshawi (Mujawwad)' },
+  { id: 'ar.parhizgar', ar: 'شهريار برهيزكار', en: 'Shahriar Parhizgar' },
 ];
 
 export const recOf = (id: string): Reciter => RECITERS.find((r) => r.id === id) || RECITERS[0];

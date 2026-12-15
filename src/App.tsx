@@ -481,10 +481,11 @@ export function App() {
 
   const playN = useCallback(
     async (n: number) => {
-      if (
-        settingsRef.current.riwayah !== 'hafs' ||
-        settingsRef.current.riwayahReciterId === 'hafs.akhdar'
-      ) {
+      const useRiwayahEngineForHafs =
+        settingsRef.current.riwayah === 'hafs' &&
+        !!settingsRef.current.riwayahReciterId &&
+        settingsRef.current.riwayahReciterId !== 'hafs.alafasy';
+      if (settingsRef.current.riwayah !== 'hafs' || useRiwayahEngineForHafs) {
         const st = playerStateRef.current;
         await playRiwayahAyah(n, st.start === st.end && st.start === n);
         return;
@@ -1325,12 +1326,16 @@ export function App() {
       const wasPlaying = isPlaying && playerStateRef.current.cur > 0;
       const resumeAyah = playerStateRef.current.cur;
       stopPlay();
-      settingsRef.current = {
-        ...settingsRef.current,
+      const patch: Partial<AppSettings> = {
         riwayah: riwayahId,
         riwayahReciterId: rec.id,
+        ...(riwayahId === 'hafs' && rec.id === 'hafs.alafasy' ? { reciter: 'ar.alafasy' } : {}),
       };
-      handleUpdateSettings({ riwayah: riwayahId, riwayahReciterId: rec.id });
+      settingsRef.current = {
+        ...settingsRef.current,
+        ...patch,
+      };
+      handleUpdateSettings(patch);
       showToast(
         settingsRef.current.lang === 'ar'
           ? `تم التبديل إلى رواية ${rw.ar} (${rec.ar})`
@@ -1489,7 +1494,10 @@ export function App() {
                 onOpenSettings={() => setActiveSub('settings')}
                 onOpenReader={(pg, ay) => openReader(pg, ay)}
                 onDownloadSurah={(sno) => {
-                  if (settings.riwayah !== 'hafs') {
+                  if (
+                    settings.riwayah !== 'hafs' ||
+                    (settings.riwayahReciterId && settings.riwayahReciterId !== 'hafs.alafasy')
+                  ) {
                     startRiwayahDownload(settings.riwayah, settings.riwayahReciterId, [sno]);
                     return;
                   }
@@ -1614,7 +1622,10 @@ export function App() {
             }}
             onToggleBookmark={toggleBookmark}
             onDownloadSurah={(sno) => {
-              if (settings.riwayah !== 'hafs') {
+              if (
+                settings.riwayah !== 'hafs' ||
+                (settings.riwayahReciterId && settings.riwayahReciterId !== 'hafs.alafasy')
+              ) {
                 startRiwayahDownload(settings.riwayah, settings.riwayahReciterId, [sno]);
                 return;
               }

@@ -48,7 +48,7 @@ import {
 } from '../lib/quranLib';
 import { DB } from '../lib/db';
 import { TajweedText } from '../lib/tajweed';
-import { riwayahOf } from '../lib/riwayat';
+import { riwayahOf, riwayahReciterOf } from '../lib/riwayat';
 import type { SubPageId } from './MoreView';
 import { ActionSheet } from './ActionSheet';
 
@@ -602,14 +602,17 @@ export const SubPages: React.FC<SubPagesProps> = ({
         {RECITERS.map((r) => {
         const c = downloadedCounts[r.id] || 0;
         const busy = dlJob && dlJob.rid === r.id;
-        const cur = r.id === settings.reciter;
+        const cur =
+          settings.riwayah === 'hafs' &&
+          (!settings.riwayahReciterId || settings.riwayahReciterId === 'hafs.alafasy') &&
+          r.id === settings.reciter;
         return (
           <div
             key={r.id}
             className={`surah-card rounded-2xl p-3.5 ${cur ? 'border-[var(--green)]' : ''}`}
           >
             <button
-              onClick={() => onUpdateSettings({ reciter: r.id })}
+              onClick={() => onUpdateSettings({ reciter: r.id, riwayah: 'hafs', riwayahReciterId: 'hafs.alafasy' })}
               className="w-full flex items-center gap-3 text-start"
             >
               <span
@@ -723,7 +726,15 @@ export const SubPages: React.FC<SubPagesProps> = ({
       {
         id: 'rec',
         label: tt(lang, 'choose_reciter'),
-        val: isAr ? recOf(settings.reciter).ar : recOf(settings.reciter).en,
+        val:
+          settings.riwayah === 'hafs' &&
+          (!settings.riwayahReciterId || settings.riwayahReciterId === 'hafs.alafasy')
+            ? isAr
+              ? recOf(settings.reciter).ar
+              : recOf(settings.reciter).en
+            : isAr
+            ? riwayahReciterOf(settings.riwayah, settings.riwayahReciterId).ar
+            : riwayahReciterOf(settings.riwayah, settings.riwayahReciterId).en,
         Icon: Headphones,
         onClick: () => setChoiceModal('reciter'),
       },
@@ -1090,28 +1101,34 @@ export const SubPages: React.FC<SubPagesProps> = ({
         title={tt(lang, 'choose_reciter')}
       >
         <div className="divide-y divide-[var(--line)]">
-          {RECITERS.map((r) => (
-            <button
-              key={r.id}
-              onClick={() => {
-                onUpdateSettings({ reciter: r.id });
-                setChoiceModal(null);
-              }}
-              className="w-full min-h-[52px] flex items-center gap-3 text-start"
-            >
-              <span
-                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                  settings.reciter === r.id ? 'border-[var(--green)]' : 'border-[var(--line)]'
-                }`}
+          {RECITERS.map((r) => {
+            const on =
+              settings.riwayah === 'hafs' &&
+              (!settings.riwayahReciterId || settings.riwayahReciterId === 'hafs.alafasy') &&
+              settings.reciter === r.id;
+            return (
+              <button
+                key={r.id}
+                onClick={() => {
+                  onUpdateSettings({ reciter: r.id, riwayah: 'hafs', riwayahReciterId: 'hafs.alafasy' });
+                  setChoiceModal(null);
+                }}
+                className="w-full min-h-[52px] flex items-center gap-3 text-start"
               >
-                {settings.reciter === r.id && <span className="w-2.5 h-2.5 rounded-full bg-[var(--green)]" />}
-              </span>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold text-[var(--ink)]">{isAr ? r.ar : r.en}</div>
-                <div className="text-xs text-[var(--mute)]">{isAr ? r.en : r.ar}</div>
-              </div>
-            </button>
-          ))}
+                <span
+                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                    on ? 'border-[var(--green)]' : 'border-[var(--line)]'
+                  }`}
+                >
+                  {on && <span className="w-2.5 h-2.5 rounded-full bg-[var(--green)]" />}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-[var(--ink)]">{isAr ? r.ar : r.en}</div>
+                  <div className="text-xs text-[var(--mute)]">{isAr ? r.en : r.ar}</div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </ActionSheet>
 

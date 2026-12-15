@@ -165,7 +165,9 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
   const activeRiwReciter = riwayahReciterOf(settings.riwayah, settings.riwayahReciterId);
   const currentReciter = recOf(settings.reciter);
   const isHafs = settings.riwayah === 'hafs';
-  const surahDlDone = isHafs
+  const useEveryAyahHafs =
+    isHafs && (!settings.riwayahReciterId || settings.riwayahReciterId === 'hafs.alafasy');
+  const surahDlDone = useEveryAyahHafs
     ? surahDownloadedCount(settings.reciter, currentSurahNum)
     : riwayahSurahSaved(activeRiwReciter.id, currentSurahNum)
     ? currentSurah.count
@@ -540,8 +542,11 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
         </div>
       )}
 
-      {/* Info Ribbon + Live Tracing Indicator */}
-      <div className="flex items-center justify-between px-4 py-1.5 text-xs font-medium text-[var(--ink)] max-w-3xl w-full mx-auto gap-2">
+      {/* Info Ribbon + Live Tracing Indicator (always RTL like an authentic Mushaf) */}
+      <div
+        dir="rtl"
+        className="flex items-center justify-between px-4 py-1.5 text-xs font-medium text-[var(--ink)] max-w-3xl w-full mx-auto gap-2"
+      >
         <span>
           {tt(lang, 'juz_prefix')}
           {isAr ? toAr(firstAyah.j) : firstAyah.j}
@@ -564,7 +569,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
         </span>
       </div>
 
-      {/* Scrollable Mushaf Page */}
+      {/* Scrollable Mushaf Page — always RTL page turning regardless of UI language */}
       <div
         ref={bodyRef}
         className="flex-1 overflow-y-auto clean-scroll px-3 sm:px-5 pb-4"
@@ -579,23 +584,23 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
           const dx = e.changedTouches[0].clientX - touchRef.current.x;
           const dy = e.changedTouches[0].clientY - touchRef.current.y;
           if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2 && Date.now() - touchRef.current.t < 600) {
-            turnPage(isAr ? (dx > 0 ? 1 : -1) : dx < 0 ? 1 : -1);
+            turnPage(dx > 0 ? 1 : -1);
           }
         }}
       >
-        <div className={`max-w-2xl mx-auto mushaf-page p-4 sm:p-6 page ${animCls}`}>
+        <div dir="rtl" className={`max-w-2xl mx-auto mushaf-page p-4 sm:p-6 page ${animCls}`}>
           {renderFlowOrRows()}
         </div>
 
-        {/* Pager */}
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3 mt-3.5">
+        {/* Pager — always RTL (Right = Previous Page, Left = Next Page) just like a printed Mushaf */}
+        <div dir="rtl" className="max-w-2xl mx-auto flex items-center justify-between gap-3 mt-3.5">
           <button
             onClick={() => turnPage(-1)}
             disabled={page <= 1}
             aria-label={tt(lang, 'prev_page')}
             className="w-10 h-10 rounded-full bg-[var(--green)] text-[var(--on-green)] flex items-center justify-center disabled:opacity-40 active:scale-95 transition-transform"
           >
-            {isAr ? <ArrowRight className="w-5 h-5" /> : <ArrowLeft className="w-5 h-5" />}
+            <ArrowRight className="w-5 h-5" />
           </button>
 
           <button
@@ -611,7 +616,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
             aria-label={tt(lang, 'next_page')}
             className="w-10 h-10 rounded-full bg-[var(--green)] text-[var(--on-green)] flex items-center justify-center disabled:opacity-40 active:scale-95 transition-transform"
           >
-            {isAr ? <ArrowLeft className="w-5 h-5" /> : <ArrowRight className="w-5 h-5" />}
+            <ArrowLeft className="w-5 h-5" />
           </button>
         </div>
       </div>
@@ -649,7 +654,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
             className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl text-start hover:bg-[var(--mint)]/70 transition-colors cursor-pointer"
           >
             <div className="text-xs font-semibold text-[var(--ink)] truncate">
-              {isHafs && settings.riwayahReciterId !== 'hafs.akhdar'
+              {useEveryAyahHafs
                 ? isAr
                   ? currentReciter.ar
                   : currentReciter.en
@@ -956,8 +961,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                 <>
                   {RECITERS.map((r) => {
                     const cnt = downloadedCounts[r.id] || 0;
-                    const on =
-                      r.id === settings.reciter && settings.riwayahReciterId !== 'hafs.akhdar';
+                    const on = useEveryAyahHafs && r.id === settings.reciter;
                     return (
                       <button
                         key={r.id}
@@ -993,9 +997,23 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                       </button>
                     );
                   })}
-                  {/* Also include Ibrahim Al-Akhdar from Hafs Riwayah reciters */}
+                  {/* Additional full-surah Hafs reciters from mp3quran.net */}
                   {activeRiwayah.reciters
-                    .filter((rc) => rc.id === 'hafs.akhdar')
+                    .filter(
+                      (rc) =>
+                        ![
+                          'hafs.alafasy',
+                          'hafs.sudais',
+                          'hafs.shuraim',
+                          'hafs.abdulbasit',
+                          'hafs.husary',
+                          'hafs.muaiqly',
+                          'hafs.hudhaify',
+                          'hafs.ajmi',
+                          'hafs.shatri',
+                          'hafs.akhdar',
+                        ].includes(rc.id)
+                    )
                     .map((rc) => {
                       const on = settings.riwayahReciterId === rc.id;
                       const dlS = riwayahDownloadedCounts[rc.id] || 0;
@@ -1204,7 +1222,13 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                 {isAr ? currentSurah.name : currentSurah.en}
               </div>
               <div className="text-xs text-[var(--mute)]">
-                {isHafs ? (isAr ? currentReciter.ar : currentReciter.en) : isAr ? activeRiwReciter.ar : activeRiwReciter.en}{' '}
+                {useEveryAyahHafs
+                  ? isAr
+                    ? currentReciter.ar
+                    : currentReciter.en
+                  : isAr
+                  ? activeRiwReciter.ar
+                  : activeRiwReciter.en}{' '}
                 · {surahDlDone}/{currentSurah.count}
                 {tt(lang, 'verses_short')}
               </div>
