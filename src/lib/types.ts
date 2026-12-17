@@ -102,7 +102,6 @@ export interface AppSettings {
   riwayahReciterId: string;
   tajweed: boolean;
   riwayahMarks: boolean;
-  ayahTracing?: boolean;
   quality: AudioQuality;
   tr: TranslationCode;
   theme: ThemeMode;

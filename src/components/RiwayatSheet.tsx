@@ -227,7 +227,7 @@ export const RiwayatSheet: React.FC<RiwayatSheetProps> = ({
                 </span>
                 <span>·</span>
                 <span className="text-[var(--green)] font-semibold">
-                  {isAr ? 'تتبع حي للآيات ✓' : 'Live Ayah Tracing ✓'}
+                  {isAr ? 'تلاوة صوتية متواصلة ✓' : 'Continuous Audio ✓'}
                 </span>
               </div>
             </div>

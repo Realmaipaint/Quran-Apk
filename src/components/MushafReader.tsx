@@ -19,7 +19,6 @@ import {
   Layers,
   Languages,
   Sparkles,
-  Crosshair,
 } from 'lucide-react';
 import type { AppSettings, Ayah, Lang, RiwayahId, Surah, ThemeMode, TranslationCode } from '../lib/types';
 import { tt } from '../lib/i18n';
@@ -122,18 +121,15 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
   useEffect(() => {
     setJumpVal(String(page));
     setRevealedAyahs(new Set());
-    if (bodyRef.current && (!highlightAyah || settings.ayahTracing === false)) {
+    if (bodyRef.current && !highlightAyah) {
       bodyRef.current.scrollTop = 0;
     }
-  }, [page, highlightAyah, settings.ayahTracing]);
+  }, [page, highlightAyah]);
 
   useEffect(() => {
-    const tracingOn = settings.ayahTracing !== false;
-    const active = tracingOn ? highlightAyah || (isPlaying ? playingAyah : 0) : highlightAyah;
-    if (!active || !open) return;
-    if (!tracingOn && !highlightAyah) return;
+    if (!highlightAyah || !open) return;
     const container = bodyRef.current;
-    const el = container?.querySelector(`[data-ayah="${active}"]`) as HTMLElement | null;
+    const el = container?.querySelector(`[data-ayah="${highlightAyah}"]`) as HTMLElement | null;
     if (el && container) {
       const cRect = container.getBoundingClientRect();
       const eRect = el.getBoundingClientRect();
@@ -141,7 +137,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
       }
     }
-  }, [highlightAyah, playingAyah, isPlaying, page, open, settings.ayahTracing]);
+  }, [highlightAyah, page, open]);
 
   if (!open) return null;
 
@@ -189,7 +185,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
   };
 
   const tapAyah = (n: number) => {
-    if (hifzMode && !revealedAyahs.has(n) && playingAyah !== n) {
+    if (hifzMode && !revealedAyahs.has(n)) {
       setRevealedAyahs((prev) => new Set(prev).add(n));
       return;
     }
@@ -213,12 +209,9 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
           lang="ar"
         >
           {chunk.map((y) => {
-            const isActive =
-              settings.ayahTracing !== false &&
-              playingAyah === y.n &&
-              (isPlaying || highlightAyah === y.n);
+            const isActive = highlightAyah === y.n;
             const isBm = bookmarks.includes(y.n);
-            const isHidden = hifzMode && !revealedAyahs.has(y.n) && playingAyah !== y.n;
+            const isHidden = hifzMode && !revealedAyahs.has(y.n);
             const rwMark =
               settings.riwayahMarks && !isHafs
                 ? inspectAyahRiwayahMarks(settings.riwayah, y.x, riwayahTexts?.[y.n - 1], y.s, y.a)
@@ -335,12 +328,9 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
       }
 
       if (translation) {
-        const isActive =
-          settings.ayahTracing !== false &&
-          playingAyah === y.n &&
-          (isPlaying || highlightAyah === y.n);
+        const isActive = highlightAyah === y.n;
         const isBm = bookmarks.includes(y.n);
-        const isHidden = hifzMode && !revealedAyahs.has(y.n) && playingAyah !== y.n;
+        const isHidden = hifzMode && !revealedAyahs.has(y.n);
         const rwMark =
           settings.riwayahMarks && !isHafs
             ? inspectAyahRiwayahMarks(settings.riwayah, y.x, riwayahTexts?.[y.n - 1], y.s, y.a)
@@ -525,21 +515,6 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
         </button>
 
         <button
-          onClick={() => onUpdateSettings({ ayahTracing: settings.ayahTracing === false })}
-          className={`min-h-[32px] px-3 rounded-full border text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors ${
-            settings.ayahTracing !== false
-              ? 'bg-[var(--mint)] border-[var(--green)]/40 text-[var(--green2)]'
-              : 'bg-[var(--card)] border-[var(--line)] text-[var(--mute)]'
-          }`}
-          title={tt(lang, 'ayah_tracing_label')}
-        >
-          <Crosshair className="w-3.5 h-3.5 text-[var(--green)]" />
-          <span>
-            {settings.ayahTracing !== false ? tt(lang, 'ayah_tracing_on') : tt(lang, 'ayah_tracing_off')}
-          </span>
-        </button>
-
-        <button
           onClick={() => setShowTajweedLegend((v) => !v)}
           className={`min-h-[32px] px-3 rounded-full border text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors ${
             showTajweedLegend || settings.tajweed
@@ -571,7 +546,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
         </div>
       )}
 
-      {/* Info Ribbon + Live Tracing Indicator (always RTL like an authentic Mushaf) */}
+      {/* Info Ribbon (always RTL like an authentic Mushaf) */}
       <div
         dir="rtl"
         className="flex items-center justify-between px-4 py-1.5 text-xs font-medium text-[var(--ink)] max-w-3xl w-full mx-auto gap-2"
@@ -580,18 +555,10 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
           {tt(lang, 'juz_prefix')}
           {isAr ? toAr(firstAyah.j) : firstAyah.j}
         </span>
-        {settings.ayahTracing !== false && isPlaying && playingAyah > 0 ? (
-          <span className="px-2.5 py-0.5 rounded-full bg-[var(--mint)] text-[var(--green2)] text-[11px] font-bold tabular-nums">
-            {isAr
-              ? `تتبع الآية ${toAr(activeAyahObj.a)}`
-              : `Tracing ${activeAyahObj.s}:${activeAyahObj.a}`}
-          </span>
-        ) : (
-          <span>
-            {tt(lang, 'hizb_prefix')}
-            {isAr ? toAr(hz.hizb) : hz.hizb} · {isAr ? `${toAr(hz.part)}/٤` : `${hz.part}/4`}
-          </span>
-        )}
+        <span>
+          {tt(lang, 'hizb_prefix')}
+          {isAr ? toAr(hz.hizb) : hz.hizb} · {isAr ? `${toAr(hz.part)}/٤` : `${hz.part}/4`}
+        </span>
         <span>
           {tt(lang, 'page_prefix')}
           {isAr ? toAr(page) : page}
@@ -941,25 +908,6 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
               />
             </button>
           </div>
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-xs font-semibold text-[var(--ink)]">
-              {tt(lang, 'ayah_tracing_label')}
-            </span>
-            <button
-              role="switch"
-              aria-checked={settings.ayahTracing !== false}
-              onClick={() => onUpdateSettings({ ayahTracing: settings.ayahTracing === false })}
-              className={`w-11 h-6 rounded-full relative transition-colors ${
-                settings.ayahTracing !== false ? 'bg-[var(--green)]' : 'bg-[var(--line)]'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 start-0.5 w-5 h-5 rounded-full bg-white transition-transform ${
-                  settings.ayahTracing !== false ? (isAr ? '-translate-x-5' : 'translate-x-5') : ''
-                }`}
-              />
-            </button>
-          </div>
         </div>
       </ActionSheet>
 
@@ -1241,23 +1189,6 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                 <span
                   className={`absolute top-0.5 start-0.5 w-5 h-5 rounded-full bg-white transition-transform ${
                     settings.next ? (isAr ? '-translate-x-5' : 'translate-x-5') : ''
-                  }`}
-                />
-              </button>
-            </div>
-            <div className="flex items-center justify-between min-h-[44px]">
-              <span className="text-sm text-[var(--ink)]">{tt(lang, 'ayah_tracing_label')}</span>
-              <button
-                role="switch"
-                aria-checked={settings.ayahTracing !== false}
-                onClick={() => onUpdateSettings({ ayahTracing: settings.ayahTracing === false })}
-                className={`w-11 h-6 rounded-full relative transition-colors ${
-                  settings.ayahTracing !== false ? 'bg-[var(--green)]' : 'bg-[var(--line)]'
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 start-0.5 w-5 h-5 rounded-full bg-white transition-transform ${
-                    settings.ayahTracing !== false ? (isAr ? '-translate-x-5' : 'translate-x-5') : ''
                   }`}
                 />
               </button>

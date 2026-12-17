@@ -119,8 +119,8 @@ export const FeatureStudios: React.FC<FeatureStudiosProps> = ({
                   <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
                     {isAr
-                      ? 'كل حكم يعرض الآية المطابقة تماماً للتلاوة المسموعة مع تتبع مباشر أثناء الاستماع.'
-                      : 'Each rule plays and highlights the exact matching Qur’an verse with live tracing.'}
+                      ? 'كل حكم يعرض الآية المطابقة تماماً للتلاوة المسموعة بصوت نقي واضح.'
+                      : 'Each rule plays the exact matching Qur’an verse audio clearly.'}
                   </span>
                 </div>
                 {onOpenTajweedBook && (
@@ -211,7 +211,7 @@ export const FeatureStudios: React.FC<FeatureStudiosProps> = ({
                           </span>
                           {isTracingThis && (
                             <span className="px-2 py-0.5 rounded-full bg-[var(--green)] text-[var(--on-green)] text-[10px] font-bold">
-                              {isAr ? 'جاري التلاوة والتتبع' : 'Playing'}
+                              {isAr ? 'جاري التلاوة' : 'Playing'}
                             </span>
                           )}
                         </div>

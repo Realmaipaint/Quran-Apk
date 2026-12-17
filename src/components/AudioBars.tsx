@@ -93,7 +93,7 @@ export const AudioBars: React.FC<AudioBarsProps> = ({
         >
           <button onClick={onOpenMini} className="flex-1 min-w-0 text-start py-1">
             <div className="text-xs font-bold truncate">
-              {isAr ? shortArabicSurahName(s.name) : s.en} · {isAr ? toAr(y.a) : y.a}
+              {isAr ? shortArabicSurahName(s.name) : s.en}
             </div>
             <div className="text-[11px] opacity-85 truncate">{reciterLabel}</div>
           </button>
