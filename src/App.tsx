@@ -20,6 +20,7 @@ import {
   BRS,
   LS,
   DB,
+  ayahDownloadUrls,
   buildQuranIndex,
   downloadQuran,
   fetchAndStoreTranslation,
@@ -403,8 +404,10 @@ export function App() {
         url = objUrl;
         local = true;
       } else if (navigator.onLine) {
+        const nextObj = q.ayahs[nextN - 1];
+        const eaUrls = nextObj ? ayahDownloadUrls(rid, nextObj.s, nextObj.a, s.quality, true) : [];
         const br = BRS[brmemRef.current[rid] || 0];
-        url = netAudioUrl(rid, nextN, br);
+        url = eaUrls[0] || netAudioUrl(rid, nextN, br);
       } else {
         return;
       }
@@ -659,8 +662,9 @@ export function App() {
           a.pause();
           return;
         }
+        const eaUrls = y ? ayahDownloadUrls(rid, y.s, y.a, s.quality, false) : [];
         const br = BRS[brmemRef.current[rid] || 0];
-        url = netAudioUrl(rid, n, br);
+        url = eaUrls[0] || netAudioUrl(rid, n, br);
         st.local = false;
       }
 
@@ -1201,33 +1205,42 @@ export function App() {
     [isPlaying, playN, showToast]
   );
 
-  const probeBitrateFast = async (rid: string, quality: 'low' | 'high'): Promise<number | undefined> => {
-    const key = `br:${rid}:${quality}`;
-    const cached = await DB.get<number>('kv', key);
-    if (cached) return cached;
-    const order = quality === 'low' ? [64, 48, 128, 40, 32, 192] : [128, 64, 192, 48, 40, 32];
-    const results = await Promise.all(
-      order.map(async (candidate) => {
+  const fetchAyahBlobFast = async (
+    rid: string,
+    n: number,
+    quality: 'low' | 'high',
+    preferMirror: boolean
+  ): Promise<Blob> => {
+    const q = quranRef.current;
+    const ay = q?.ayahs[n - 1];
+    if (!ay) throw new Error('Ayah index missing');
+
+    const primaryUrls = ayahDownloadUrls(rid, ay.s, ay.a, quality, preferMirror);
+    const altQuality = quality === 'high' ? 'low' : 'high';
+    const fallbackUrls = ayahDownloadUrls(rid, ay.s, ay.a, altQuality, preferMirror);
+    const candidates = Array.from(new Set([...primaryUrls, ...fallbackUrls]));
+    if (!candidates.length) throw new Error('No audio endpoints');
+
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      for (const url of candidates) {
         try {
-          const res = await fetch(netAudioUrl(rid, 1, candidate), { method: 'HEAD' });
-          if (res.ok) return candidate;
-          const getRes = await fetch(netAudioUrl(rid, 1, candidate));
-          if (getRes.ok) {
-            await getRes.blob();
-            return candidate;
+          const r = await fetch(url);
+          if (!r.ok) {
+            lastErr = new Error(`HTTP ${r.status}`);
+            continue;
           }
-        } catch {
-          // ignore
+          return await r.blob();
+        } catch (err) {
+          lastErr = err;
         }
-        return undefined;
-      })
-    );
-    const chosen = results.find((x): x is number => typeof x === 'number');
-    if (chosen) await DB.set('kv', key, chosen);
-    return chosen;
+      }
+      await sleep(220 * (attempt + 1));
+    }
+    throw lastErr || new Error('Network error');
   };
 
-  // High-speed 8-worker Audio Download Engine
+  // High-speed 24-worker Dual-CDN Audio Download Engine with Batched IndexedDB Writes
   const startDownload = useCallback(
     async (rid: string, nums: number[], label: string) => {
       if (dlJobRef.current) {
@@ -1245,8 +1258,8 @@ export function App() {
         return;
       }
 
-      const br = await probeBitrateFast(rid, settingsRef.current.quality);
-      if (!br) {
+      const quality = settingsRef.current.quality;
+      if (!ayahDownloadUrls(rid, 1, 1, quality).length) {
         showToast(tt(settingsRef.current.lang, 'audio_server_err'));
         return;
       }
@@ -1264,36 +1277,82 @@ export function App() {
       setDlJob({ ...job });
 
       let idx = 0;
-      const worker = async () => {
-        while (!job.cancel) {
-          const n = todo[idx++];
-          if (n === undefined) break;
-          let success = false;
-          for (let attempt = 0; attempt < 3 && !job.cancel; attempt++) {
+      let lastUiTs = 0;
+      let pendingBatch: Array<{ key: IDBValidKey; val: Blob; ayahNum: number }> = [];
+      let flushing = Promise.resolve();
+
+      const syncUi = (force = false) => {
+        const now = Date.now();
+        if (force || now - lastUiTs >= 150) {
+          lastUiTs = now;
+          setDlJob({ ...job });
+          refreshDownloadedCounts();
+        }
+      };
+
+      const flushBatch = async (force = false) => {
+        if (!pendingBatch.length || (!force && pendingBatch.length < 32)) return;
+        const batch = pendingBatch.splice(0, pendingBatch.length);
+        try {
+          await DB.setMany(
+            'audio',
+            batch.map(({ key, val }) => ({ key, val }))
+          );
+          for (const item of batch) {
+            have.add(item.ayahNum);
+          }
+          job.done += batch.length;
+          syncUi(force);
+        } catch (e: any) {
+          if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
+            job.err = 'quota';
+            job.cancel = true;
+            return;
+          }
+          // Retry individually if single batch transaction aborted
+          for (const item of batch) {
             try {
-              const r = await fetch(netAudioUrl(rid, n, br));
-              if (!r.ok) throw new Error(`HTTP ${r.status}`);
-              const blob = await r.blob();
-              await DB.set('audio', `${rid}:${n}`, blob);
-              have.add(n);
+              await DB.set('audio', item.key, item.val);
+              have.add(item.ayahNum);
               job.done++;
-              if (job.done % 4 === 0 || job.done === job.total) {
-                setDlJob({ ...job });
-                refreshDownloadedCounts();
-              }
-              success = true;
-              break;
-            } catch (e: any) {
-              if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
+            } catch (inner: any) {
+              if (inner?.name === 'QuotaExceededError' || /quota/i.test(inner?.message || '')) {
                 job.err = 'quota';
                 job.cancel = true;
                 break;
               }
-              await sleep(350 * (attempt + 1));
+              job.failed++;
             }
           }
-          if (!success && !job.cancel) {
-            if (++job.failed > 25) {
+          syncUi(true);
+        }
+      };
+
+      const queueBlob = async (ayahNum: number, blob: Blob) => {
+        pendingBatch.push({ key: `${rid}:${ayahNum}`, val: blob, ayahNum });
+        if (pendingBatch.length >= 32) {
+          flushing = flushing.then(() => flushBatch(false));
+          await flushing;
+        }
+      };
+
+      const CONCURRENCY = Math.min(24, Math.max(4, todo.length));
+      const worker = async (workerId: number) => {
+        while (!job.cancel) {
+          const n = todo[idx++];
+          if (n === undefined) break;
+          try {
+            const blob = await fetchAyahBlobFast(rid, n, quality, (n + workerId) % 2 === 0);
+            if (job.cancel) break;
+            await queueBlob(n, blob);
+          } catch (e: any) {
+            if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
+              job.err = 'quota';
+              job.cancel = true;
+              break;
+            }
+            const fails = ++job.failed;
+            if ((job.done === 0 && fails >= 6) || fails > 30) {
               job.err = 'net';
               job.cancel = true;
             }
@@ -1301,14 +1360,20 @@ export function App() {
         }
       };
 
-      await Promise.all(Array.from({ length: 8 }, () => worker()));
+      await Promise.all(Array.from({ length: CONCURRENCY }, (_, wIdx) => worker(wIdx)));
+      await flushing;
+      await flushBatch(true);
+
       dlJobRef.current = null;
       setDlJob(null);
       refreshDownloadedCounts();
 
       if (job.err === 'quota') showToast(tt(settingsRef.current.lang, 'quota_full'));
-      else if (job.err === 'net') showToast(tt(settingsRef.current.lang, 'dl_net_lost'));
-      else if (job.cancel) showToast(tt(settingsRef.current.lang, 'dl_stopped'));
+      else if (job.err === 'net') {
+        showToast(
+          tt(settingsRef.current.lang, job.done === 0 ? 'audio_server_err' : 'dl_net_lost')
+        );
+      } else if (job.cancel) showToast(tt(settingsRef.current.lang, 'dl_stopped'));
       else showToast(tt(settingsRef.current.lang, 'dl_done') + label);
     },
     [loadReciterDownloads, refreshDownloadedCounts, showToast]
@@ -1353,6 +1418,10 @@ export function App() {
           const sno = todo[idx++];
           if (sno === undefined) break;
           let ok = false;
+          const sObj = quranRef.current?.surahs[sno - 1];
+          if (sObj) {
+            fetchSurahTimings(rec.timingReadId, sno, sObj.count, riwayahId).catch(() => {});
+          }
           for (let attempt = 0; attempt < 3 && !job.cancel; attempt++) {
             try {
               const r = await fetch(surahMp3Url(rec.server, sno));
@@ -1371,7 +1440,7 @@ export function App() {
                 job.cancel = true;
                 break;
               }
-              await sleep(350 * (attempt + 1));
+              await sleep(250 * (attempt + 1));
             }
           }
           if (!ok && !job.cancel) {
@@ -1383,7 +1452,8 @@ export function App() {
         }
       };
 
-      await Promise.all(Array.from({ length: 6 }, () => worker()));
+      const concurrency = Math.min(12, Math.max(2, todo.length));
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
       dlJobRef.current = null;
       setDlJob(null);
       refreshDownloadedCounts();
@@ -1408,7 +1478,13 @@ export function App() {
 
     // Build deduplicated Riwayat audio servers + Hafs reciters + scholarly packs
     const seenRecIds = new Set<string>();
-    const riwayahTasks: Array<{ riwayahId: RiwayahId; recId: string; server: string; surahs: number[] }> = [];
+    const riwayahTasks: Array<{
+      riwayahId: RiwayahId;
+      recId: string;
+      server: string;
+      timingReadId?: number;
+      surahs: number[];
+    }> = [];
     for (const rw of RIWAYAT) {
       for (const rec of rw.reciters) {
         if (seenRecIds.has(rec.id)) continue;
@@ -1417,6 +1493,7 @@ export function App() {
           riwayahId: rw.id,
           recId: rec.id,
           server: rec.server,
+          timingReadId: rec.timingReadId,
           surahs: rec.partialSurahs || Array.from({ length: 114 }, (_, i) => i + 1),
         });
       }
@@ -1441,7 +1518,14 @@ export function App() {
     };
     dlJobRef.current = job;
     setDlJob({ ...job });
-    const bump = () => setDlJob({ ...job });
+    let lastBump = 0;
+    const bump = (force = false) => {
+      const now = Date.now();
+      if (force || now - lastBump >= 160) {
+        lastBump = now;
+        setDlJob({ ...job });
+      }
+    };
 
     try {
       // 1. Scholarly Texts in Parallel (Tajweed, Shatibiyyah, Nahwu, 3 Translations, Riwayat Editions)
@@ -1463,9 +1547,9 @@ export function App() {
         ...uniqueEditions.map((rwId) => fetchRiwayahTexts(rwId).catch(() => {})),
       ]);
       job.done += scholarlyUnits;
-      bump();
+      bump(true);
 
-      // 2. All Riwayat Reciters Full Surahs + Timings (6-worker concurrent pool)
+      // 2. All Riwayat Reciters Full Surahs + Timings (12-worker concurrent pool)
       for (const task of riwayahTasks) {
         if (job.cancel) break;
         const have = await loadRiwayahDownloads(task.recId);
@@ -1474,7 +1558,7 @@ export function App() {
           if (have.has(sno)) job.done++;
           else todoSurahs.push(sno);
         }
-        bump();
+        bump(true);
 
         let sIdx = 0;
         const riwWorker = async () => {
@@ -1484,7 +1568,7 @@ export function App() {
             try {
               const sObj = quranRef.current?.surahs[sno - 1];
               if (sObj) {
-                fetchSurahTimings(undefined, sno, sObj.count, task.riwayahId).catch(() => {});
+                fetchSurahTimings(task.timingReadId, sno, sObj.count, task.riwayahId).catch(() => {});
               }
               const r = await fetch(surahMp3Url(task.server, sno));
               if (r.ok) {
@@ -1493,7 +1577,7 @@ export function App() {
                 have.add(sno);
               }
               job.done++;
-              if (job.done % 4 === 0) {
+              if (job.done % 3 === 0) {
                 bump();
                 refreshDownloadedCounts();
               }
@@ -1507,43 +1591,70 @@ export function App() {
             }
           }
         };
-        await Promise.all(Array.from({ length: 6 }, () => riwWorker()));
+        await Promise.all(Array.from({ length: 12 }, () => riwWorker()));
         refreshDownloadedCounts();
       }
 
-      // 3. All Hafs Reciters (6,236 ayahs each, 8-worker pool + parallel bitrate probe)
+      // 3. All Hafs Reciters (6,236 ayahs each, 24-worker dual-CDN pool + batched IDB writes)
+      const quality = settingsRef.current.quality;
       for (const rec of RECITERS) {
         if (job.cancel) break;
         const have = await loadReciterDownloads(rec.id);
-        const br = await probeBitrateFast(rec.id, settingsRef.current.quality);
-        if (!br) {
-          job.done += 6236;
-          bump();
-          continue;
-        }
         const todo: number[] = [];
         for (let n = 1; n <= 6236; n++) {
           if (have.has(n)) job.done++;
           else todo.push(n);
         }
-        bump();
+        bump(true);
+        if (!todo.length) continue;
 
         let idx = 0;
-        const worker = async () => {
+        let pendingBatch: Array<{ key: IDBValidKey; val: Blob; ayahNum: number }> = [];
+        let flushing = Promise.resolve();
+
+        const flushBatch = async (force = false) => {
+          if (!pendingBatch.length || (!force && pendingBatch.length < 32)) return;
+          const batch = pendingBatch.splice(0, pendingBatch.length);
+          try {
+            await DB.setMany(
+              'audio',
+              batch.map(({ key, val }) => ({ key, val }))
+            );
+            for (const item of batch) have.add(item.ayahNum);
+            job.done += batch.length;
+            bump(force);
+            refreshDownloadedCounts();
+          } catch (e: any) {
+            if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
+              job.err = 'quota';
+              job.cancel = true;
+              return;
+            }
+            for (const item of batch) {
+              try {
+                await DB.set('audio', item.key, item.val);
+                have.add(item.ayahNum);
+              } catch {
+                // ignore
+              }
+              job.done++;
+            }
+            bump(true);
+            refreshDownloadedCounts();
+          }
+        };
+
+        const worker = async (wIdx: number) => {
           while (!job.cancel) {
             const n = todo[idx++];
             if (n === undefined) break;
             try {
-              const r = await fetch(netAudioUrl(rec.id, n, br));
-              if (r.ok) {
-                const blob = await r.blob();
-                await DB.set('audio', `${rec.id}:${n}`, blob);
-                have.add(n);
-              }
-              job.done++;
-              if (job.done % 10 === 0) {
-                bump();
-                refreshDownloadedCounts();
+              const blob = await fetchAyahBlobFast(rec.id, n, quality, (n + wIdx) % 2 === 0);
+              if (job.cancel) break;
+              pendingBatch.push({ key: `${rec.id}:${n}`, val: blob, ayahNum: n });
+              if (pendingBatch.length >= 32) {
+                flushing = flushing.then(() => flushBatch(false));
+                await flushing;
               }
             } catch (e: any) {
               if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
@@ -1555,7 +1666,9 @@ export function App() {
             }
           }
         };
-        await Promise.all(Array.from({ length: 8 }, () => worker()));
+        await Promise.all(Array.from({ length: 24 }, (_, wIdx) => worker(wIdx)));
+        await flushing;
+        await flushBatch(true);
         refreshDownloadedCounts();
       }
     } finally {

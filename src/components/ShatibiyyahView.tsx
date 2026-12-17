@@ -454,9 +454,24 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     }
     const rec = activeReciter;
     try {
-      const r = await fetch(shatibiyyahAudioUrl(idx, rec.id));
-      if (!r.ok) throw new Error();
-      const blob = await r.blob();
+      let blob: Blob | null = null;
+      let lastErr: unknown = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const r = await fetch(shatibiyyahAudioUrl(idx, rec.id));
+          if (!r.ok) {
+            lastErr = new Error(`HTTP ${r.status}`);
+            await new Promise((res) => setTimeout(res, 450 * (attempt + 1)));
+            continue;
+          }
+          blob = await r.blob();
+          break;
+        } catch (err) {
+          lastErr = err;
+          await new Promise((res) => setTimeout(res, 450 * (attempt + 1)));
+        }
+      }
+      if (!blob) throw lastErr || new Error('Download failed');
       await DB.set('audio', audioKeyFor(rec.id, idx), blob);
       await loadAllReciterSavedState(rec.id);
       onToast(isAr ? 'تم حفظ الباب للاستماع بدون نت' : 'Chapter audio saved offline');
@@ -474,7 +489,7 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     }
   };
 
-  // High-speed 6-worker concurrent downloader for Shatibiyyah audio
+  // Concurrent Archive.org downloader with backoff retry
   const downloadAllForReciter = async (targetRecId = activeReciter.id) => {
     if (!navigator.onLine) {
       onToast(isAr ? 'يلزم الاتصال بالإنترنت' : 'Internet required');
@@ -503,13 +518,15 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
     let done = have.size;
     setDlAllCount(done);
     let quotaHit = false;
+    let failedCount = 0;
     let cursor = 0;
 
     const worker = async () => {
       while (!cancelDlRef.current && reciterIdRef.current === rec.id) {
         const i = todo[cursor++];
         if (i === undefined) break;
-        for (let attempt = 0; attempt < 2 && !cancelDlRef.current; attempt++) {
+        let ok = false;
+        for (let attempt = 0; attempt < 3 && !cancelDlRef.current; attempt++) {
           try {
             const r = await fetch(shatibiyyahAudioUrl(i, rec.id));
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -522,6 +539,7 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
               setSavedTracks(new Set(have));
               setRecSavedCounts((prev) => ({ ...prev, [rec.id]: done }));
             }
+            ok = true;
             break;
           } catch (e: any) {
             if (e?.name === 'QuotaExceededError' || /quota/i.test(e?.message || '')) {
@@ -529,12 +547,14 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
               cancelDlRef.current = true;
               break;
             }
+            await new Promise((res) => setTimeout(res, 450 * (attempt + 1)));
           }
         }
+        if (!ok && !cancelDlRef.current) failedCount++;
       }
     };
 
-    await Promise.all(Array.from({ length: 6 }, () => worker()));
+    await Promise.all(Array.from({ length: 4 }, () => worker()));
 
     setDlAllBusy(false);
     await loadAllReciterSavedState(rec.id);
@@ -542,6 +562,12 @@ export const ShatibiyyahView: React.FC<ShatibiyyahViewProps> = ({
       onToast(isAr ? 'مساحة التخزين ممتلئة' : 'Storage quota full');
     } else if (cancelDlRef.current) {
       onToast(isAr ? 'تم إيقاف التحميل' : 'Download stopped');
+    } else if (failedCount > 0) {
+      onToast(
+        isAr
+          ? `تم حفظ ${toAr(have.size)} من ${toAr(rec.trackCount)} باباً — أعد المحاولة لإكمال الباقي`
+          : `Saved ${have.size}/${rec.trackCount} tracks — tap Resume for remaining`
+      );
     } else {
       onToast(
         isAr

@@ -600,8 +600,9 @@ export const SubPages: React.FC<SubPagesProps> = ({
         </div>
 
         {RECITERS.map((r) => {
-        const c = downloadedCounts[r.id] || 0;
         const busy = dlJob && dlJob.rid === r.id;
+        const c = busy ? dlJob.done : downloadedCounts[r.id] || 0;
+        const pct = Math.min(100, (100 * c) / 6236);
         const cur =
           settings.riwayah === 'hafs' &&
           (!settings.riwayahReciterId || settings.riwayahReciterId === 'hafs.alafasy') &&
@@ -638,17 +639,17 @@ export const SubPages: React.FC<SubPagesProps> = ({
             <div className="h-1.5 rounded-full bg-[var(--line)] mt-3 overflow-hidden">
               <div
                 className="h-full bg-[var(--green)] transition-all"
-                style={{ width: `${((100 * c) / 6236).toFixed(1)}%` }}
+                style={{ width: `${pct.toFixed(1)}%` }}
               />
             </div>
 
             <div className="flex items-center justify-between gap-2 mt-2.5">
               <span className="text-xs text-[var(--mute)] tabular-nums">
                 {c} / 6236
-                {tt(lang, 'verses_on_phone')}
+                {busy ? ` (${Math.round(pct)}%)` : tt(lang, 'verses_on_phone')}
               </span>
               <div className="flex items-center gap-2">
-                {c > 0 && (
+                {c > 0 && !busy && (
                   <button
                     onClick={() => setDelReciter(r.id)}
                     aria-label={tt(lang, 'delete_btn')}
@@ -660,13 +661,13 @@ export const SubPages: React.FC<SubPagesProps> = ({
                 {busy ? (
                   <button
                     onClick={onCancelDownload}
-                    className="min-h-[34px] px-3.5 rounded-full border border-[var(--line)] text-xs font-semibold text-[var(--green)]"
+                    className="min-h-[34px] px-3.5 rounded-full border border-[var(--line)] text-xs font-semibold text-[var(--green)] tabular-nums"
                   >
-                    {tt(lang, 'stop')}
+                    {tt(lang, 'stop')} ({dlJob.done}/{dlJob.total})
                   </button>
                 ) : (
                   <button
-                    disabled={c >= 6236}
+                    disabled={c >= 6236 || !!dlJob}
                     onClick={() => onDownloadFullReciter(r.id)}
                     className="min-h-[34px] px-3.5 rounded-full bg-[var(--green)] text-[var(--on-green)] text-xs font-semibold flex items-center gap-1.5 disabled:opacity-45"
                   >

@@ -60,6 +60,23 @@ class QuranDB {
     return this.req(store, 'readwrite', (o) => o.put(val, key));
   }
 
+  setMany(store: string, entries: Array<{ key: IDBValidKey; val: unknown }>): Promise<void> {
+    if (!entries.length) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      if (!this.db) {
+        reject(new Error('DB not opened'));
+        return;
+      }
+      const tx = this.db.transaction(store, 'readwrite');
+      const os = tx.objectStore(store);
+      for (const { key, val } of entries) {
+        os.put(val, key);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => reject(tx.error || new Error('Batch write failed'));
+    });
+  }
+
   del(store: string, key: IDBValidKey | IDBKeyRange): Promise<undefined> {
     return this.req(store, 'readwrite', (o) => o.delete(key));
   }
@@ -203,3 +220,72 @@ export async function fetchAndStoreTranslation(
 export const BRS = [128, 64, 192, 48, 40, 32];
 export const netAudioUrl = (rid: string, n: number, b: number) =>
   `https://cdn.islamic.network/quran/audio/${b}/${rid}/${n}.mp3`;
+
+interface EveryAyahEntry {
+  high: string;
+  low: string;
+  highMirror?: boolean;
+  lowMirror?: boolean;
+}
+
+/**
+ * Verified CORS-enabled (Access-Control-Allow-Origin: *) EveryAyah + QuranicAudio mirror folders
+ * for all 19 Hafs reciters (tested across 001001, 002255, and 114006).
+ */
+export const EVERYAYAH_FOLDERS: Record<string, EveryAyahEntry> = {
+  'ar.alafasy': { high: 'Alafasy_128kbps', low: 'Alafasy_64kbps', highMirror: true },
+  'ar.abdurrahmaansudais': {
+    high: 'Abdurrahmaan_As-Sudais_192kbps',
+    low: 'Abdurrahmaan_As-Sudais_64kbps',
+    highMirror: true,
+  },
+  'ar.saoodshuraym': { high: 'Saood_ash-Shuraym_128kbps', low: 'Saood_ash-Shuraym_64kbps', highMirror: true },
+  'ar.abdulbasitmurattal': {
+    high: 'Abdul_Basit_Murattal_192kbps',
+    low: 'Abdul_Basit_Murattal_64kbps',
+    highMirror: true,
+    lowMirror: true,
+  },
+  'ar.husary': { high: 'Husary_128kbps', low: 'Husary_64kbps', highMirror: true, lowMirror: true },
+  'ar.minshawi': {
+    high: 'Minshawy_Murattal_128kbps',
+    low: 'Minshawy_Murattal_128kbps',
+    highMirror: true,
+    lowMirror: true,
+  },
+  'ar.mahermuaiqly': { high: 'MaherAlMuaiqly128kbps', low: 'Maher_AlMuaiqly_64kbps', lowMirror: true },
+  'ar.hudhaify': { high: 'Hudhaify_128kbps', low: 'Hudhaify_64kbps', highMirror: true },
+  'ar.ahmedajamy': {
+    high: 'Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net',
+    low: 'Ahmed_ibn_Ali_al-Ajamy_64kbps_QuranExplorer.Com',
+  },
+  'ar.muhammadayyoub': { high: 'Muhammad_Ayyoub_128kbps', low: 'Muhammad_Ayyoub_64kbps', highMirror: true },
+  'ar.shaatree': { high: 'Abu_Bakr_Ash-Shaatree_128kbps', low: 'Abu_Bakr_Ash-Shaatree_64kbps', highMirror: true },
+  'ar.hanirifai': { high: 'Hani_Rifai_192kbps', low: 'Hani_Rifai_64kbps', highMirror: true },
+  'ar.abdullahbasfar': { high: 'Abdullah_Basfar_192kbps', low: 'Abdullah_Basfar_64kbps', highMirror: true },
+  'ar.muhammadjibreel': { high: 'Muhammad_Jibreel_128kbps', low: 'Muhammad_Jibreel_64kbps', highMirror: true },
+  'ar.aymanswoaid': { high: 'Ayman_Sowaid_64kbps', low: 'Ayman_Sowaid_64kbps', highMirror: true, lowMirror: true },
+  'ar.ibrahimakhbar': { high: 'Ibrahim_Akhdar_32kbps', low: 'Ibrahim_Akhdar_32kbps' },
+  'ar.husarymujawwad': { high: 'Husary_128kbps_Mujawwad', low: 'Husary_Mujawwad_64kbps', highMirror: true },
+  'ar.minshawimujawwad': { high: 'Minshawy_Mujawwad_192kbps', low: 'Minshawy_Mujawwad_64kbps', highMirror: true },
+  'ar.parhizgar': { high: 'Parhizgar_48kbps', low: 'Parhizgar_48kbps' },
+};
+
+export function ayahDownloadUrls(
+  rid: string,
+  surah: number,
+  ayahInSurah: number,
+  quality: 'low' | 'high',
+  preferMirror = false
+): string[] {
+  const entry = EVERYAYAH_FOLDERS[rid];
+  if (!entry) return [];
+  const folder = quality === 'low' ? entry.low : entry.high;
+  const hasMirror = quality === 'low' ? !!entry.lowMirror : !!entry.highMirror;
+  const code = `${String(surah).padStart(3, '0')}${String(ayahInSurah).padStart(3, '0')}`;
+  const primary = `https://everyayah.com/data/${folder}/${code}.mp3`;
+  if (!hasMirror) return [primary];
+  const mirror = `https://mirrors.quranicaudio.com/everyayah/${folder}/${code}.mp3`;
+  return preferMirror ? [mirror, primary] : [primary, mirror];
+}
+
