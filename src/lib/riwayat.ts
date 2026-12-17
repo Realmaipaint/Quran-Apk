@@ -194,6 +194,20 @@ export const RIWAYAT: RiwayahInfo[] = [
         timingReadId: 288,
       },
       {
+        id: 'hafs.hanirifai',
+        ar: 'هاني الرفاعي',
+        en: 'Hani Ar-Rifai',
+        server: 'https://cdn.mp3quran.net/audio/hani-rifai/r1/',
+        timingReadId: 89,
+      },
+      {
+        id: 'hafs.basfar',
+        ar: 'عبدالله بصفر',
+        en: 'Abdullah Basfar',
+        server: 'https://cdn.mp3quran.net/audio/abdullah-basfar/r1/',
+        timingReadId: 60,
+      },
+      {
         id: 'hafs.akhdar',
         ar: 'إبراهيم الأخضر',
         en: 'Ibrahim Al-Akhdar',
@@ -893,6 +907,28 @@ export function riwayahOf(id: RiwayahId): RiwayahInfo {
 export function riwayahReciterOf(riwayahId: RiwayahId, reciterId: string) {
   const rw = riwayahOf(riwayahId);
   return rw.reciters.find((r) => r.id === reciterId) || rw.defaultReciter;
+}
+
+const CONTINUOUS_HAFS_MAP: Record<string, string> = {
+  'ar.alafasy': 'hafs.alafasy',
+  'ar.abdurrahmaansudais': 'hafs.sudais',
+  'ar.saoodshuraym': 'hafs.shuraim',
+  'ar.abdulbasitmurattal': 'hafs.abdulbasit',
+  'ar.husary': 'hafs.husary',
+  'ar.mahermuaiqly': 'hafs.muaiqly',
+  'ar.hudhaify': 'hafs.hudhaify',
+  'ar.ahmedajamy': 'hafs.ajmi',
+  'ar.shaatree': 'hafs.shatri',
+  'ar.hanirifai': 'hafs.hanirifai',
+  'ar.abdullahbasfar': 'hafs.basfar',
+  'ar.ibrahimakhbar': 'hafs.akhdar',
+};
+
+export function getContinuousHafsReciter(everyAyahId: string) {
+  const mappedId = CONTINUOUS_HAFS_MAP[everyAyahId];
+  if (!mappedId) return null;
+  const hafs = riwayahOf('hafs');
+  return hafs.reciters.find((r) => r.id === mappedId) || null;
 }
 
 export function surahMp3Url(server: string, surahNumber: number): string {

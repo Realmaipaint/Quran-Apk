@@ -1011,6 +1011,8 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                           'hafs.hudhaify',
                           'hafs.ajmi',
                           'hafs.shatri',
+                          'hafs.hanirifai',
+                          'hafs.basfar',
                           'hafs.akhdar',
                         ].includes(rc.id)
                     )
