@@ -308,6 +308,9 @@ const DICT: Translations = {
   tr_downloading: { ar: 'جاري تحميل التفسير/الترجمة…', en: 'Downloading translation…', ha: 'Ana sauke tarjama…' },
   tr_downloaded: { ar: 'تم التحميل بنجاح', en: 'Translation downloaded', ha: 'An sauke tarjama' },
   tr_error: { ar: 'تعذّر التحميل. حاول لاحقاً.', en: "Couldn't download the translation. Try again later.", ha: 'Ba a iya sauke tarjama ba. Gwada daga baya.' },
+  ayah_tracing_label: { ar: 'تتبع الآيات أثناء التلاوة', en: 'Live Ayah Tracing', ha: 'Bin Ayoyi (Tracing)' },
+  ayah_tracing_on: { ar: 'تم تشغيل تتبع الآيات', en: 'Ayah tracing enabled', ha: 'An kunna bin ayoyi' },
+  ayah_tracing_off: { ar: 'تم إيقاف التتبع — تلاوة متواصلة بلا توقف', en: 'Ayah tracing off — continuous unbroken recitation', ha: 'An kashe bin ayoyi — karatu zai ci gaba kai tsaye ba tsayawa' },
 };
 
 export function tt(lang: Lang, key: string, ...args: Array<string | number>): string {

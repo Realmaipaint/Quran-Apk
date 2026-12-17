@@ -19,6 +19,7 @@ import {
   Layers,
   Languages,
   Sparkles,
+  Crosshair,
 } from 'lucide-react';
 import type { AppSettings, Ayah, Lang, RiwayahId, Surah, ThemeMode, TranslationCode } from '../lib/types';
 import { tt } from '../lib/i18n';
@@ -121,19 +122,26 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
   useEffect(() => {
     setJumpVal(String(page));
     setRevealedAyahs(new Set());
-    if (bodyRef.current && !highlightAyah) {
+    if (bodyRef.current && (!highlightAyah || settings.ayahTracing === false)) {
       bodyRef.current.scrollTop = 0;
     }
-  }, [page, highlightAyah]);
+  }, [page, highlightAyah, settings.ayahTracing]);
 
   useEffect(() => {
-    const active = highlightAyah || (isPlaying ? playingAyah : 0);
+    const tracingOn = settings.ayahTracing !== false;
+    const active = tracingOn ? highlightAyah || (isPlaying ? playingAyah : 0) : highlightAyah;
     if (!active || !open) return;
-    const el = bodyRef.current?.querySelector(`[data-ayah="${active}"]`);
-    if (el) {
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (!tracingOn && !highlightAyah) return;
+    const container = bodyRef.current;
+    const el = container?.querySelector(`[data-ayah="${active}"]`) as HTMLElement | null;
+    if (el && container) {
+      const cRect = container.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      if (eRect.top < cRect.top + 36 || eRect.bottom > cRect.bottom - 36) {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
     }
-  }, [highlightAyah, playingAyah, isPlaying, page, open]);
+  }, [highlightAyah, playingAyah, isPlaying, page, open, settings.ayahTracing]);
 
   if (!open) return null;
 
@@ -205,7 +213,10 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
           lang="ar"
         >
           {chunk.map((y) => {
-            const isActive = playingAyah === y.n && (isPlaying || highlightAyah === y.n);
+            const isActive =
+              settings.ayahTracing !== false &&
+              playingAyah === y.n &&
+              (isPlaying || highlightAyah === y.n);
             const isBm = bookmarks.includes(y.n);
             const isHidden = hifzMode && !revealedAyahs.has(y.n) && playingAyah !== y.n;
             const rwMark =
@@ -324,7 +335,10 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
       }
 
       if (translation) {
-        const isActive = playingAyah === y.n && (isPlaying || highlightAyah === y.n);
+        const isActive =
+          settings.ayahTracing !== false &&
+          playingAyah === y.n &&
+          (isPlaying || highlightAyah === y.n);
         const isBm = bookmarks.includes(y.n);
         const isHidden = hifzMode && !revealedAyahs.has(y.n) && playingAyah !== y.n;
         const rwMark =
@@ -511,6 +525,21 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
         </button>
 
         <button
+          onClick={() => onUpdateSettings({ ayahTracing: settings.ayahTracing === false })}
+          className={`min-h-[32px] px-3 rounded-full border text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors ${
+            settings.ayahTracing !== false
+              ? 'bg-[var(--mint)] border-[var(--green)]/40 text-[var(--green2)]'
+              : 'bg-[var(--card)] border-[var(--line)] text-[var(--mute)]'
+          }`}
+          title={tt(lang, 'ayah_tracing_label')}
+        >
+          <Crosshair className="w-3.5 h-3.5 text-[var(--green)]" />
+          <span>
+            {settings.ayahTracing !== false ? tt(lang, 'ayah_tracing_on') : tt(lang, 'ayah_tracing_off')}
+          </span>
+        </button>
+
+        <button
           onClick={() => setShowTajweedLegend((v) => !v)}
           className={`min-h-[32px] px-3 rounded-full border text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors ${
             showTajweedLegend || settings.tajweed
@@ -551,7 +580,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
           {tt(lang, 'juz_prefix')}
           {isAr ? toAr(firstAyah.j) : firstAyah.j}
         </span>
-        {isPlaying && playingAyah > 0 ? (
+        {settings.ayahTracing !== false && isPlaying && playingAyah > 0 ? (
           <span className="px-2.5 py-0.5 rounded-full bg-[var(--mint)] text-[var(--green2)] text-[11px] font-bold tabular-nums">
             {isAr
               ? `تتبع الآية ${toAr(activeAyahObj.a)}`
@@ -912,6 +941,25 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
               />
             </button>
           </div>
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-xs font-semibold text-[var(--ink)]">
+              {tt(lang, 'ayah_tracing_label')}
+            </span>
+            <button
+              role="switch"
+              aria-checked={settings.ayahTracing !== false}
+              onClick={() => onUpdateSettings({ ayahTracing: settings.ayahTracing === false })}
+              className={`w-11 h-6 rounded-full relative transition-colors ${
+                settings.ayahTracing !== false ? 'bg-[var(--green)]' : 'bg-[var(--line)]'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 start-0.5 w-5 h-5 rounded-full bg-white transition-transform ${
+                  settings.ayahTracing !== false ? (isAr ? '-translate-x-5' : 'translate-x-5') : ''
+                }`}
+              />
+            </button>
+          </div>
         </div>
       </ActionSheet>
 
@@ -1007,13 +1055,19 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                           'hafs.shuraim',
                           'hafs.abdulbasit',
                           'hafs.husary',
+                          'hafs.minshawi',
                           'hafs.muaiqly',
                           'hafs.hudhaify',
                           'hafs.ajmi',
+                          'hafs.ayyoub',
                           'hafs.shatri',
                           'hafs.hanirifai',
                           'hafs.basfar',
+                          'hafs.jibreel',
+                          'hafs.ayman',
                           'hafs.akhdar',
+                          'hafs.husary_mujawwad',
+                          'hafs.minshawi_mujawwad',
                         ].includes(rc.id)
                     )
                     .map((rc) => {
@@ -1187,6 +1241,23 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                 <span
                   className={`absolute top-0.5 start-0.5 w-5 h-5 rounded-full bg-white transition-transform ${
                     settings.next ? (isAr ? '-translate-x-5' : 'translate-x-5') : ''
+                  }`}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between min-h-[44px]">
+              <span className="text-sm text-[var(--ink)]">{tt(lang, 'ayah_tracing_label')}</span>
+              <button
+                role="switch"
+                aria-checked={settings.ayahTracing !== false}
+                onClick={() => onUpdateSettings({ ayahTracing: settings.ayahTracing === false })}
+                className={`w-11 h-6 rounded-full relative transition-colors ${
+                  settings.ayahTracing !== false ? 'bg-[var(--green)]' : 'bg-[var(--line)]'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 start-0.5 w-5 h-5 rounded-full bg-white transition-transform ${
+                    settings.ayahTracing !== false ? (isAr ? '-translate-x-5' : 'translate-x-5') : ''
                   }`}
                 />
               </button>

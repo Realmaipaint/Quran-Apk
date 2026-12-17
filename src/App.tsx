@@ -66,6 +66,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   riwayahReciterId: 'hafs.alafasy',
   tajweed: true,
   riwayahMarks: true,
+  ayahTracing: true,
   quality: 'high',
   tr: 'off',
   theme: 'light',
@@ -89,6 +90,7 @@ export function App() {
       riwayahReciterId: saved.riwayahReciterId || 'hafs.alafasy',
       tajweed: saved.tajweed !== undefined ? saved.tajweed : true,
       riwayahMarks: saved.riwayahMarks !== undefined ? saved.riwayahMarks : true,
+      ayahTracing: saved.ayahTracing !== undefined ? saved.ayahTracing : true,
     };
     if (!saved.v3) {
       merged.lang = 'ar';
@@ -296,6 +298,7 @@ export function App() {
   const preparedNextRef = useRef<{
     tk: number;
     ayah: number;
+    surah?: number;
     rid: string;
     objUrl: string | null;
     local: boolean;
@@ -315,6 +318,7 @@ export function App() {
     sleepTimer: undefined as number | undefined,
     riwayahSurah: 0,
     riwayahReciterKey: '',
+    riwayahReciterObj: null as RiwayahReciter | null,
     timings: [] as AyahTiming[],
     timingsScaled: false,
     stopAtMs: 0,
@@ -425,6 +429,57 @@ export function App() {
     [assignDeckSrc]
   );
 
+  const preloadNextSurah = useCallback(
+    async (currentSurah: number, rec: RiwayahReciter, tkSnapshot: number) => {
+      const q = quranRef.current;
+      const st = playerStateRef.current;
+      const s = settingsRef.current;
+      if (!q || !s.next || currentSurah >= 114 || tkSnapshot !== st.tk) return;
+      const nextSurah = currentSurah + 1;
+      if (preparedNextRef.current?.tk === tkSnapshot && preparedNextRef.current?.surah === nextSurah) {
+        return;
+      }
+      const nextStartAyah = q.surahs[nextSurah - 1]?.start;
+      if (!nextStartAyah) return;
+      const standbyIdx = (1 - activeDeckIdxRef.current) as 0 | 1;
+      const standby = decksRef.current[standbyIdx];
+      if (!standby) return;
+
+      let blob: Blob | undefined;
+      try {
+        blob = await DB.get<Blob>('audio', `riw:${rec.id}:s:${nextSurah}`);
+      } catch {
+        blob = undefined;
+      }
+      if (tkSnapshot !== st.tk) return;
+
+      let url = '';
+      let objUrl: string | null = null;
+      let local = false;
+      if (blob) {
+        objUrl = URL.createObjectURL(blob);
+        url = objUrl;
+        local = true;
+      } else if (navigator.onLine) {
+        url = surahMp3Url(rec.server, nextSurah);
+      } else {
+        return;
+      }
+
+      preparedNextRef.current = {
+        tk: tkSnapshot,
+        ayah: nextStartAyah,
+        surah: nextSurah,
+        rid: rec.id,
+        objUrl,
+        local,
+        ready: false,
+      };
+      assignDeckSrc(standbyIdx, url, objUrl, true);
+    },
+    [assignDeckSrc]
+  );
+
   const playRiwayahAyah = useCallback(
     async (
       n: number,
@@ -448,6 +503,7 @@ export function App() {
         ).rec;
       const st = playerStateRef.current;
       const tk = ++st.tk;
+      const tracingOn = settingsRef.current.ayahTracing !== false;
 
       // Clear standby deck when entering/updating continuous stream mode
       preparedNextRef.current = null;
@@ -462,24 +518,15 @@ export function App() {
       setLastRead({ n });
       LS.set('nq.last', { n });
       setReaderPage(y.p);
-      setHighlightAyah(n);
+      setHighlightAyah(tracingOn ? n : null);
 
       const needNewAudio =
         st.riwayahSurah !== y.s ||
         st.riwayahReciterKey !== rec.id ||
         !a.getAttribute('src');
+      const needSeekAfterLoad = y.a > 1 || singleAyahOnly;
 
-      const { timings, isScaledReference } = await fetchSurahTimings(
-        rec.timingReadId,
-        y.s,
-        sObj.count,
-        settingsRef.current.riwayah
-      );
-      if (tk !== st.tk) return;
-      st.timings = timings;
-      st.timingsScaled = isScaledReference;
-
-      const seekToAyah = () => {
+      const seekToAyahWith = (timings: AyahTiming[], isScaledReference: boolean) => {
         manualSeekUntilRef.current = Date.now() + 900;
         if (y.a === 1 && !singleAyahOnly) {
           a.currentTime = 0;
@@ -510,7 +557,18 @@ export function App() {
       };
 
       if (!needNewAudio) {
-        seekToAyah();
+        if (!st.timings.length && (tracingOn || needSeekAfterLoad)) {
+          const { timings, isScaledReference } = await fetchSurahTimings(
+            rec.timingReadId,
+            y.s,
+            sObj.count,
+            settingsRef.current.riwayah
+          );
+          if (tk !== st.tk) return;
+          st.timings = timings;
+          st.timingsScaled = isScaledReference;
+        }
+        seekToAyahWith(st.timings, st.timingsScaled);
         a.playbackRate = settingsRef.current.rate;
         a.play().catch(() => {});
         return;
@@ -518,14 +576,30 @@ export function App() {
 
       st.riwayahSurah = y.s;
       st.riwayahReciterKey = rec.id;
+      st.riwayahReciterObj = rec;
+      st.timings = [];
       st.ready = false;
 
-      let blob: Blob | undefined;
-      try {
-        blob = await DB.get<Blob>('audio', `riw:${rec.id}:s:${y.s}`);
-      } catch {
-        blob = undefined;
-      }
+      // Start timings fetch in parallel so Surah Ayah 1 playback starts with 0ms API wait
+      const timingsPromise =
+        tracingOn || needSeekAfterLoad
+          ? fetchSurahTimings(rec.timingReadId, y.s, sObj.count, settingsRef.current.riwayah)
+              .then((res) => {
+                if (tk === st.tk) {
+                  st.timings = res.timings;
+                  st.timingsScaled = res.isScaledReference;
+                }
+                return res;
+              })
+              .catch(() => ({ timings: [] as AyahTiming[], isScaledReference: false }))
+          : Promise.resolve({ timings: [] as AyahTiming[], isScaledReference: false });
+
+      const blobPromise = DB.get<Blob>('audio', `riw:${rec.id}:s:${y.s}`).catch(() => undefined);
+
+      const [blob, timingRes] = needSeekAfterLoad
+        ? await Promise.all([blobPromise, timingsPromise])
+        : [await blobPromise, { timings: [] as AyahTiming[], isScaledReference: false }];
+
       if (tk !== st.tk) return;
 
       let url = '';
@@ -545,12 +619,11 @@ export function App() {
       }
 
       assignDeckSrc(activeDeckIdxRef.current, url, objUrl, false);
-      const needSeekAfterLoad = y.a > 1 || singleAyahOnly;
       if (needSeekAfterLoad) {
         const onCanPlay = () => {
           a.removeEventListener('canplay', onCanPlay);
           if (tk !== st.tk) return;
-          const target = seekToAyah();
+          const target = seekToAyahWith(timingRes.timings, timingRes.isScaledReference);
           const finishPlay = () => {
             if (tk !== st.tk) return;
             a.play().catch((err) => {
@@ -566,7 +639,7 @@ export function App() {
             window.setTimeout(() => {
               a.removeEventListener('seeked', onSeeked);
               finishPlay();
-            }, 600);
+            }, 500);
           } else {
             finishPlay();
           }
@@ -608,13 +681,14 @@ export function App() {
       const rid = s.reciter;
       const contRec = !opts?.forcePerAyah ? getContinuousHafsReciter(rid) : null;
       const hasLocalAyah = !!downloadedMapRef.current[rid]?.has(n);
+      const tracingOn = s.ayahTracing !== false;
       if (
         navigator.onLine &&
         contRec &&
         s.repeat === 1 &&
         !s.loop &&
         !singleAyahOnly &&
-        !hasLocalAyah
+        (!hasLocalAyah || !tracingOn)
       ) {
         await playRiwayahAyah(n, false, contRec, true);
         return;
@@ -624,6 +698,7 @@ export function App() {
       if (!a || !q) return;
       st.riwayahSurah = 0;
       st.riwayahReciterKey = '';
+      st.riwayahReciterObj = null;
       st.timings = [];
       st.stopAtMs = 0;
       st.fallbackEveryAyah = false;
@@ -639,7 +714,7 @@ export function App() {
       const y = q.ayahs[n - 1];
       if (y) {
         setReaderPage(y.p);
-        setHighlightAyah(n);
+        setHighlightAyah(tracingOn ? n : null);
       }
 
       let blob: Blob | undefined;
@@ -768,9 +843,14 @@ export function App() {
       setLastRead({ n: nextN });
       LS.set('nq.last', { n: nextN });
       const y = q.ayahs[nextN - 1];
+      const tracingOn = s.ayahTracing !== false;
       if (y) {
-        setReaderPage(y.p);
-        setHighlightAyah(nextN);
+        if (tracingOn) {
+          setReaderPage(y.p);
+          setHighlightAyah(nextN);
+        } else {
+          setHighlightAyah(null);
+        }
         if ('mediaSession' in navigator) {
           const sur = q.surahs[y.s - 1];
           navigator.mediaSession.metadata = new MediaMetadata({
@@ -782,6 +862,80 @@ export function App() {
       }
 
       preloadNextAyah(nextN, st.tk);
+      return true;
+    };
+
+    const advanceToPreloadedSurah = (): boolean => {
+      const st = playerStateRef.current;
+      const s = settingsRef.current;
+      const q = quranRef.current;
+      const prep = preparedNextRef.current;
+      if (!q || !prep || !prep.surah || prep.tk !== st.tk || !st.riwayahSurah) return false;
+
+      const curIdx = activeDeckIdxRef.current;
+      const nextIdx = (1 - curIdx) as 0 | 1;
+      const curDeck = decksRef.current[curIdx];
+      const nextDeck = decksRef.current[nextIdx];
+      if (!nextDeck || !nextDeck.getAttribute('src')) return false;
+
+      const nextSurah = prep.surah;
+      const sObj = q.surahs[nextSurah - 1];
+      const nextAyah = sObj?.start || prep.ayah;
+      const rec = st.riwayahReciterObj;
+      const rw = riwayahOf(s.riwayah);
+
+      activeDeckIdxRef.current = nextIdx;
+      audioRef.current = nextDeck;
+      if (curDeck && !curDeck.paused) {
+        curDeck.pause();
+        curDeck.currentTime = 0;
+      }
+
+      st.riwayahSurah = nextSurah;
+      st.cur = nextAyah;
+      st.start = nextAyah;
+      st.end = surahEnd(nextSurah);
+      st.rep = 0;
+      st.stopAtMs = 0;
+      st.counted = false;
+      st.local = prep.local;
+      st.timings = [];
+      st.ready = nextDeck.readyState >= 2;
+      preparedNextRef.current = null;
+
+      nextDeck.defaultPlaybackRate = s.rate;
+      nextDeck.playbackRate = s.rate;
+      nextDeck.play().catch((err) => {
+        if (err?.name === 'NotAllowedError') setIsPlaying(false);
+      });
+
+      const tracingOn = s.ayahTracing !== false;
+      setPlayingAyah(nextAyah);
+      setHighlightAyah(tracingOn ? nextAyah : null);
+      setLastRead({ n: nextAyah });
+      LS.set('nq.last', { n: nextAyah });
+      const y = q.ayahs[nextAyah - 1];
+      if (y) setReaderPage(y.p);
+
+      if (tracingOn && rec && sObj) {
+        const tkSnap = st.tk;
+        fetchSurahTimings(rec.timingReadId, nextSurah, sObj.count, s.riwayah)
+          .then((res) => {
+            if (tkSnap === st.tk && st.riwayahSurah === nextSurah) {
+              st.timings = res.timings;
+              st.timingsScaled = res.isScaledReference;
+            }
+          })
+          .catch(() => {});
+      }
+
+      if ('mediaSession' in navigator && sObj && rec) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: `${s.lang === 'ar' ? sObj.name : sObj.en} · ${rw.ar}`,
+          artist: s.lang === 'ar' ? rec.ar : rec.en,
+          album: tt(s.lang, 'app_title'),
+        });
+      }
       return true;
     };
 
@@ -820,6 +974,7 @@ export function App() {
         const st = playerStateRef.current;
         const s = settingsRef.current;
         if (st.riwayahSurah > 0) {
+          if (advanceToPreloadedSurah()) return;
           if (s.next && quranRef.current && st.riwayahSurah < 114) {
             const nextSurahObj = quranRef.current.surahs[st.riwayahSurah];
             if (nextSurahObj) {
@@ -868,11 +1023,13 @@ export function App() {
         const st = playerStateRef.current;
         const q = quranRef.current;
         if (!q || el.paused || el.seeking || el.readyState < 2) return;
+        const tracingOn = settingsRef.current.ayahTracing !== false;
 
-        // Zero-gap early handoff for preloaded per-ayah playback (eliminates MP3 EOF stall)
+        // Zero-gap early handoff for preloaded per-ayah playback (trims trailing MP3 silence)
         if (!st.riwayahSurah) {
           const prep = preparedNextRef.current;
           const standby = decksRef.current[1 - activeDeckIdxRef.current];
+          const cutTail = tracingOn ? 0.24 : 0.30;
           if (
             settingsRef.current.repeat === 1 &&
             prep &&
@@ -880,12 +1037,24 @@ export function App() {
             standby &&
             standby.readyState >= 3 &&
             Number.isFinite(el.duration) &&
-            el.duration > 0.6 &&
-            el.duration - el.currentTime <= 0.08
+            el.duration > 1.0 &&
+            el.duration - el.currentTime <= cutTail
           ) {
             advanceToPreparedNext();
           }
           return;
+        }
+
+        // Preload next Surah 10s before end so Surah->Surah transition is completely gapless
+        if (
+          st.riwayahReciterObj &&
+          settingsRef.current.next &&
+          st.riwayahSurah < 114 &&
+          Number.isFinite(el.duration) &&
+          el.duration > 2 &&
+          el.duration - el.currentTime <= 10
+        ) {
+          preloadNextSurah(st.riwayahSurah, st.riwayahReciterObj, st.tk);
         }
 
         const ms = el.currentTime * 1000;
@@ -894,6 +1063,10 @@ export function App() {
           el.pause();
           return;
         }
+
+        // When Ayah Tracing is OFF, recite continuously with zero per-ayah jumps/updates
+        if (!tracingOn) return;
+
         const sObj = q.surahs[st.riwayahSurah - 1];
         if (!sObj) return;
         let activeAyahInSurah = 1;
@@ -1007,7 +1180,7 @@ export function App() {
       clearDeck(0);
       clearDeck(1);
     };
-  }, [clearDeck, markRead, playN, playRiwayahAyah, preloadNextAyah, showToast]);
+  }, [clearDeck, markRead, playN, playRiwayahAyah, preloadNextAyah, preloadNextSurah, showToast]);
 
   const togglePlay = useCallback(() => {
     const a = audioRef.current;
@@ -1151,6 +1324,44 @@ export function App() {
         return next;
       });
 
+      if (patch.ayahTracing !== undefined) {
+        const st = playerStateRef.current;
+        if (!patch.ayahTracing) {
+          setHighlightAyah(null);
+          showToast(tt(settingsRef.current.lang, 'ayah_tracing_off'));
+          // If currently mid-recitation on per-ayah tracks while continuous studio stream is available online, seamlessly hand off to continuous Surah mode
+          if (!st.riwayahSurah && st.cur > 0 && isPlaying && navigator.onLine) {
+            const s = settingsRef.current;
+            const contRec = getContinuousHafsReciter(s.reciter);
+            if (contRec && s.repeat === 1 && !s.loop) {
+              setTimeout(() => playN(st.cur), 20);
+            }
+          }
+        } else {
+          showToast(tt(settingsRef.current.lang, 'ayah_tracing_on'));
+          if (st.riwayahSurah > 0 && quranRef.current) {
+            const rec = st.riwayahReciterObj;
+            const sObj = quranRef.current.surahs[st.riwayahSurah - 1];
+            if (!st.timings.length && rec && sObj) {
+              const tkSnap = st.tk;
+              fetchSurahTimings(rec.timingReadId, st.riwayahSurah, sObj.count, settingsRef.current.riwayah)
+                .then((res) => {
+                  if (tkSnap === st.tk) {
+                    st.timings = res.timings;
+                    st.timingsScaled = res.isScaledReference;
+                    audioRef.current?.dispatchEvent(new Event('timeupdate'));
+                  }
+                })
+                .catch(() => {});
+            } else {
+              audioRef.current?.dispatchEvent(new Event('timeupdate'));
+            }
+          } else if (st.cur > 0 && isPlaying) {
+            setHighlightAyah(st.cur);
+          }
+        }
+      }
+
       if (patch.reciter || patch.riwayahReciterId) {
         const st = playerStateRef.current;
         const resumeAyah = st.cur;
@@ -1161,6 +1372,7 @@ export function App() {
         st.ready = false;
         st.riwayahSurah = 0;
         st.riwayahReciterKey = '';
+        st.riwayahReciterObj = null;
         st.stopAtMs = 0;
         st.fallbackEveryAyah = false;
         if (resumeAyah > 0 && isPlaying) {

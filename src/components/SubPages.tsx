@@ -18,6 +18,7 @@ import {
   Info,
   Type,
   Layers,
+  Crosshair,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -716,6 +717,13 @@ export const SubPages: React.FC<SubPagesProps> = ({
         val: settings.riwayahMarks ? (isAr ? 'مفعّل' : 'On') : (isAr ? 'متوقف' : 'Off'),
         Icon: Layers,
         onClick: () => onUpdateSettings({ riwayahMarks: !settings.riwayahMarks }),
+      },
+      {
+        id: 'tracing',
+        label: tt(lang, 'ayah_tracing_label'),
+        val: settings.ayahTracing !== false ? tt(lang, 'ayah_tracing_on') : tt(lang, 'ayah_tracing_off'),
+        Icon: Crosshair,
+        onClick: () => onUpdateSettings({ ayahTracing: settings.ayahTracing === false }),
       },
       {
         id: 'riw',
