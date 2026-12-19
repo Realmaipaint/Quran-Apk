@@ -19,6 +19,7 @@ import {
   Layers,
   Languages,
   Sparkles,
+  Check,
 } from 'lucide-react';
 import type { AppSettings, Ayah, Lang, RiwayahId, Surah, ThemeMode, TranslationCode } from '../lib/types';
 import { tt } from '../lib/i18n';
@@ -28,7 +29,7 @@ import {
   recOf,
   toAr,
 } from '../lib/quranLib';
-import { RIWAYAT, inspectAyahRiwayahMarks, riwayahOf, riwayahReciterOf } from '../lib/riwayat';
+import { RIWAYAT, getContinuousHafsReciter, inspectAyahRiwayahMarks, riwayahOf, riwayahReciterOf } from '../lib/riwayat';
 import { TajweedLegendBar, TajweedText } from '../lib/tajweed';
 import { SurahCalligraphy } from './SurahCalligraphy';
 import { ActionSheet } from './ActionSheet';
@@ -171,10 +172,14 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
   const isHafs = settings.riwayah === 'hafs';
   const useEveryAyahHafs =
     isHafs && (!settings.riwayahReciterId || settings.riwayahReciterId === 'hafs.alafasy');
-  const surahDlDone = useEveryAyahHafs
-    ? surahDownloadedCount(settings.reciter, currentSurahNum)
-    : riwayahSurahSaved(activeRiwReciter.id, currentSurahNum)
+  const contHafsRec = useEveryAyahHafs ? getContinuousHafsReciter(settings.reciter) : null;
+  const surahFullSaved = useEveryAyahHafs
+    ? !!(contHafsRec && riwayahSurahSaved(contHafsRec.id, currentSurahNum))
+    : riwayahSurahSaved(activeRiwReciter.id, currentSurahNum);
+  const surahDlDone = surahFullSaved
     ? currentSurah.count
+    : useEveryAyahHafs
+    ? surahDownloadedCount(settings.reciter, currentSurahNum)
     : 0;
 
   const getAyahDisplayText = (y: Ayah) => {
@@ -805,13 +810,50 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
               </button>
               <button
                 onClick={() => {
+                  const selCont = useEveryAyahHafs ? getContinuousHafsReciter(settings.reciter) : null;
+                  const alreadySaved = useEveryAyahHafs
+                    ? (selCont ? riwayahSurahSaved(selCont.id, selAyahObj.s) : false) ||
+                      surahDownloadedCount(settings.reciter, selAyahObj.s) >= selSurah.count
+                    : riwayahSurahSaved(activeRiwReciter.id, selAyahObj.s);
                   setSelectedAyah(null);
-                  onDownloadSurah(selAyahObj.s);
+                  if (alreadySaved) {
+                    onToast(
+                      tt(
+                        lang,
+                        'surah_cached',
+                        useEveryAyahHafs
+                          ? isAr
+                            ? currentReciter.ar
+                            : currentReciter.en
+                          : isAr
+                          ? activeRiwReciter.ar
+                          : activeRiwReciter.en
+                      )
+                    );
+                  } else {
+                    onDownloadSurah(selAyahObj.s);
+                  }
                 }}
                 className="min-h-[42px] rounded-full border border-[var(--line)] text-[var(--green)] text-xs font-semibold flex items-center justify-center gap-1.5"
               >
-                <Download className="w-4 h-4" />
-                <span>{tt(lang, 'dl_surah_btn')}</span>
+                {(() => {
+                  const selCont = useEveryAyahHafs ? getContinuousHafsReciter(settings.reciter) : null;
+                  const alreadySaved = useEveryAyahHafs
+                    ? (selCont ? riwayahSurahSaved(selCont.id, selAyahObj.s) : false) ||
+                      surahDownloadedCount(settings.reciter, selAyahObj.s) >= selSurah.count
+                    : riwayahSurahSaved(activeRiwReciter.id, selAyahObj.s);
+                  return alreadySaved ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>{tt(lang, 'downloaded')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4" />
+                      <span>{tt(lang, 'dl_surah_btn')}</span>
+                    </>
+                  );
+                })()}
               </button>
             </div>
           </div>
@@ -956,7 +998,18 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
               {isHafs ? (
                 <>
                   {RECITERS.map((r) => {
-                    const cnt = downloadedCounts[r.id] || 0;
+                    const rCont = getContinuousHafsReciter(r.id);
+                    const fullCnt = rCont ? riwayahDownloadedCounts[rCont.id] || 0 : 0;
+                    const legCnt = downloadedCounts[r.id] || 0;
+                    const badgeText = rCont && fullCnt > 0
+                      ? fullCnt >= 114
+                        ? tt(lang, 'downloaded')
+                        : `${fullCnt}/114`
+                      : legCnt > 0
+                      ? legCnt >= 6236
+                        ? tt(lang, 'downloaded')
+                        : `${Math.round((100 * legCnt) / 6236)}%`
+                      : '';
                     const on = useEveryAyahHafs && r.id === settings.reciter;
                     return (
                       <button
@@ -985,9 +1038,10 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                             {isAr ? r.en : r.ar}
                           </div>
                         </div>
-                        {cnt > 0 && (
-                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--mint)] text-[var(--green2)]">
-                            {cnt >= 6236 ? tt(lang, 'downloaded') : `${Math.round((100 * cnt) / 6236)}%`}
+                        {badgeText && (
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--mint)] text-[var(--green2)] flex items-center gap-1">
+                            {(fullCnt >= 114 || legCnt >= 6236) && <Check className="w-3 h-3" />}
+                            <span>{badgeText}</span>
                           </span>
                         )}
                       </button>
@@ -1233,13 +1287,18 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                   : isAr
                   ? activeRiwReciter.ar
                   : activeRiwReciter.en}{' '}
-                · {surahDlDone}/{currentSurah.count}
-                {tt(lang, 'verses_short')}
+                ·{' '}
+                {surahFullSaved
+                  ? isAr
+                    ? 'سورة كاملة محفوظة ✓'
+                    : 'Full surah saved ✓'
+                  : `${surahDlDone}/${currentSurah.count}${tt(lang, 'verses_short')}`}
               </div>
             </div>
             {surahDlDone >= currentSurah.count ? (
-              <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[var(--mint)] text-[var(--green2)]">
-                {tt(lang, 'downloaded')}
+              <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[var(--mint)] text-[var(--green2)] flex items-center gap-1">
+                <Check className="w-3.5 h-3.5" />
+                <span>{tt(lang, 'downloaded')}</span>
               </span>
             ) : (
               <button

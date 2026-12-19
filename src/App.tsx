@@ -1777,19 +1777,27 @@ export function App() {
     [handleUpdateSettings, isPlaying, playN, showToast, stopPlay]
   );
 
-  const surahDownloadedCount = useCallback((rid: string, surahNumber: number) => {
-    const q = quranRef.current;
-    const set = downloadedMapRef.current[rid];
-    if (!q || !set) return 0;
-    const s = q.surahs[surahNumber - 1];
-    let c = 0;
-    for (let n = s.start; n < s.start + s.count; n++) if (set.has(n)) c++;
-    return c;
-  }, []);
+  const surahDownloadedCount = useCallback(
+    (rid: string, surahNumber: number) => {
+      const q = quranRef.current;
+      const set = downloadedMapRef.current[rid];
+      if (!q || !set) return 0;
+      const s = q.surahs[surahNumber - 1];
+      let c = 0;
+      for (let n = s.start; n < s.start + s.count; n++) if (set.has(n)) c++;
+      return c;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [downloadedCounts]
+  );
 
-  const riwayahSurahSaved = useCallback((reciterId: string, surahNumber: number) => {
-    return !!riwDownloadedMapRef.current[reciterId]?.has(surahNumber);
-  }, []);
+  const riwayahSurahSaved = useCallback(
+    (reciterId: string, surahNumber: number) => {
+      return !!riwDownloadedMapRef.current[reciterId]?.has(surahNumber);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [riwDownloadedCounts]
+  );
 
   const downloadedForCurrentReciter = useMemo(
     () => downloadedMapRef.current[settings.reciter] || new Set<number>(),
@@ -1901,6 +1909,8 @@ export function App() {
                 riwayahId={settings.riwayah}
                 riwayahReciterId={settings.riwayahReciterId}
                 riwayahSurahSaved={riwayahSurahSaved}
+                riwayahDownloadedCounts={riwDownloadedCounts}
+                dlJob={dlJob}
                 onOpenRiwayat={() => setRiwayatOpen(true)}
                 pages={quran.pages}
                 juzStarts={quran.juz}

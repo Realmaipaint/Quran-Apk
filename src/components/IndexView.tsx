@@ -11,7 +11,7 @@ import {
   Bookmark,
   Layers,
 } from 'lucide-react';
-import type { Ayah, IndexTab, Lang, RiwayahId, Surah } from '../lib/types';
+import type { Ayah, DownloadJob, IndexTab, Lang, RiwayahId, Surah } from '../lib/types';
 import { tt } from '../lib/i18n';
 import {
   ARABIC_SURAH_TRANSLATIONS,
@@ -20,7 +20,7 @@ import {
   shortArabicSurahName,
   toAr,
 } from '../lib/quranLib';
-import { RIWAYAT, riwayahOf, riwayahReciterOf } from '../lib/riwayat';
+import { RIWAYAT, getContinuousHafsReciter, riwayahOf, riwayahReciterOf } from '../lib/riwayat';
 import { TajweedText } from '../lib/tajweed';
 import { SurahCalligraphy } from './SurahCalligraphy';
 
@@ -37,6 +37,8 @@ interface IndexViewProps {
   riwayahId: RiwayahId;
   riwayahReciterId: string;
   riwayahSurahSaved?: (reciterId: string, surahNumber: number) => boolean;
+  riwayahDownloadedCounts?: Record<string, number>;
+  dlJob?: DownloadJob | null;
   onOpenRiwayat: () => void;
   pages: Array<[number, number]>;
   juzStarts: number[];
@@ -66,6 +68,8 @@ export const IndexView: React.FC<IndexViewProps> = ({
   riwayahId,
   riwayahReciterId,
   riwayahSurahSaved,
+  riwayahDownloadedCounts = {},
+  dlJob = null,
   onOpenRiwayat,
   pages,
   juzStarts,
@@ -265,28 +269,44 @@ export const IndexView: React.FC<IndexViewProps> = ({
           </div>
 
           {/* Canonical Riwayat, Reciters & Surahs Quick Switcher Strip */}
-          <button
-            onClick={onOpenRiwayat}
-            className="w-full mb-3 surah-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs hover:border-[var(--green)]/40 transition-colors"
-          >
-            <div className="text-start min-w-0">
-              <div className="font-bold text-[var(--green2)] truncate">
-                {isAr ? `الرواية: ${riwayahOf(riwayahId).ar}` : `Riwayah: ${riwayahOf(riwayahId).en}`}
-              </div>
-              <div className="text-[11px] text-[var(--mute)] truncate">
-                {riwayahId === 'hafs' && (!riwayahReciterId || riwayahReciterId === 'hafs.alafasy')
-                  ? isAr
-                    ? `القارئ: ${recOf(reciterId).ar}`
-                    : recOf(reciterId).en
-                  : isAr
-                  ? `القارئ: ${riwayahReciterOf(riwayahId, riwayahReciterId).ar}`
-                  : riwayahReciterOf(riwayahId, riwayahReciterId).en}
-              </div>
-            </div>
-            <span className="px-3 py-1 rounded-full bg-[var(--mint)] text-[var(--green2)] font-bold text-[11px] shrink-0">
-              {isAr ? `الروايات والقرّاء (${toAr(RIWAYAT.length)}) ▾` : `${RIWAYAT.length} Riwayat & Reciters ▾`}
-            </span>
-          </button>
+          {(() => {
+            const useRiwMode =
+              riwayahId !== 'hafs' || (!!riwayahReciterId && riwayahReciterId !== 'hafs.alafasy');
+            const contRec = !useRiwMode ? getContinuousHafsReciter(reciterId) : null;
+            const activeRiwId = useRiwMode ? riwayahReciterId : contRec?.id || '';
+            const savedSurahsCount = activeRiwId ? riwayahDownloadedCounts[activeRiwId] || 0 : 0;
+            return (
+              <button
+                onClick={onOpenRiwayat}
+                className="w-full mb-3 surah-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs hover:border-[var(--green)]/40 transition-colors"
+              >
+                <div className="text-start min-w-0">
+                  <div className="font-bold text-[var(--green2)] truncate">
+                    {isAr ? `الرواية: ${riwayahOf(riwayahId).ar}` : `Riwayah: ${riwayahOf(riwayahId).en}`}
+                  </div>
+                  <div className="text-[11px] text-[var(--mute)] truncate">
+                    {!useRiwMode
+                      ? isAr
+                        ? `القارئ: ${recOf(reciterId).ar}`
+                        : recOf(reciterId).en
+                      : isAr
+                      ? `القارئ: ${riwayahReciterOf(riwayahId, riwayahReciterId).ar}`
+                      : riwayahReciterOf(riwayahId, riwayahReciterId).en}
+                    {savedSurahsCount > 0 && (
+                      <span className="text-[var(--green)] font-bold">
+                        {isAr
+                          ? ` · محفوظ ${toAr(savedSurahsCount)}/١١٤`
+                          : ` · ${savedSurahsCount}/114 saved`}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-[var(--mint)] text-[var(--green2)] font-bold text-[11px] shrink-0">
+                  {isAr ? `الروايات والقرّاء (${toAr(RIWAYAT.length)}) ▾` : `${RIWAYAT.length} Riwayat & Reciters ▾`}
+                </span>
+              </button>
+            );
+          })()}
 
           {tab === 'sura' && searchQuery.trim().length >= 2 && (
             <div className="mb-3 flex justify-end">
@@ -307,8 +327,13 @@ export const IndexView: React.FC<IndexViewProps> = ({
                 const startAyah = ayahs[s.start - 1];
                 const useRiwAudio =
                   riwayahId !== 'hafs' || (!!riwayahReciterId && riwayahReciterId !== 'hafs.alafasy');
+                const contRec = !useRiwAudio ? getContinuousHafsReciter(reciterId) : null;
                 const dlCount = surahDownloadCount(s);
-                const riwSaved = useRiwAudio && !!riwayahSurahSaved?.(riwayahReciterId, s.n);
+                const riwSaved = useRiwAudio
+                  ? !!riwayahSurahSaved?.(riwayahReciterId, s.n)
+                  : contRec
+                  ? !!riwayahSurahSaved?.(contRec.id, s.n)
+                  : false;
                 const dlState =
                   riwSaved || (!useRiwAudio && dlCount >= s.count)
                     ? 'done'
@@ -381,13 +406,13 @@ export const IndexView: React.FC<IndexViewProps> = ({
                         }
                       }}
                       aria-label={`${tt(lang, 'download_surah')}${isAr ? s.name : s.en}`}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                      className={`min-w-[32px] h-8 px-1.5 rounded-full flex items-center justify-center gap-1 shrink-0 transition-colors ${
                         dlState === 'done'
-                          ? 'text-[var(--green)] bg-[var(--mint)]'
+                          ? 'text-[var(--green)] bg-[var(--mint)] font-bold'
                           : dlState === 'part'
-                          ? 'text-[var(--gold)]'
+                          ? 'text-[var(--gold)] bg-[var(--gold)]/10'
                           : 'text-[var(--mute)] hover:bg-[var(--mint)]'
-                      }`}
+                      } ${dlJob && (dlJob.rid === reciterId || (contRec && dlJob.rid === `riw:${contRec.id}`)) ? 'animate-pulse' : ''}`}
                     >
                       {dlState === 'done' ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
                     </button>
