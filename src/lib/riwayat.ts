@@ -141,8 +141,8 @@ export const RIWAYAT: RiwayahInfo[] = [
         id: 'hafs.muaiqly',
         ar: 'ماهر المعيقلي',
         en: 'Maher Al-Muaiqly',
-        server: 'https://cdn.mp3quran.net/audio/maher-muaiqly/r3/',
-        timingReadId: 133,
+        server: 'https://cdn.mp3quran.net/audio/maher-muaiqly/r1/',
+        timingReadId: 102,
       },
       {
         id: 'hafs.husary',
@@ -645,7 +645,7 @@ export const RIWAYAT: RiwayahInfo[] = [
       en: 'Ahmad Deeban',
       server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r12/',
       timingReadId: 312,
-      partialSurahs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 36, 55, 56, 67, 78, 87, 93, 94, 95, 97, 103, 112, 113, 114],
+      partialSurahs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 85, 90, 92, 93, 94, 95, 99, 100, 101, 103, 105, 107, 108, 110, 112, 113, 114],
     },
     reciters: [
       {
@@ -654,7 +654,7 @@ export const RIWAYAT: RiwayahInfo[] = [
         en: 'Ahmad Deeban',
         server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r12/',
         timingReadId: 312,
-        partialSurahs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 36, 55, 56, 67, 78, 87, 93, 94, 95, 97, 103, 112, 113, 114],
+        partialSurahs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 85, 90, 92, 93, 94, 95, 99, 100, 101, 103, 105, 107, 108, 110, 112, 113, 114],
       },
       {
         id: 'hisham.saltani',
@@ -831,7 +831,7 @@ export const RIWAYAT: RiwayahInfo[] = [
       en: 'Ahmad Deeban',
       server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r13/',
       timingReadId: 313,
-      partialSurahs: [1, 87, 93, 94, 95, 103, 108, 109, 112, 113, 114],
+      partialSurahs: [1, 93, 100, 102, 103, 109, 110, 111, 112, 113, 114],
     },
     reciters: [
       {
@@ -840,7 +840,7 @@ export const RIWAYAT: RiwayahInfo[] = [
         en: 'Ahmad Deeban',
         server: 'https://cdn.mp3quran.net/audio/ahmad-deeban/r13/',
         timingReadId: 313,
-        partialSurahs: [1, 87, 93, 94, 95, 103, 108, 109, 112, 113, 114],
+        partialSurahs: [1, 93, 100, 102, 103, 109, 110, 111, 112, 113, 114],
       },
       {
         id: 'ibn_jammaz.hudhaifi',
@@ -910,6 +910,7 @@ export const RIWAYAT: RiwayahInfo[] = [
         en: 'Ahmad Issa Al-Maasaraawi',
         server: 'https://cdn.mp3quran.net/audio/ahmad-masarawi/r2/',
         timingReadId: 290,
+        partialSurahs: Array.from({ length: 64 }, (_, i) => 51 + i),
       },
     ],
   },

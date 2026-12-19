@@ -332,7 +332,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {
                   id: 'tajweed',
                   title: isAr ? 'دليل التجويد العملي' : 'Tajweed Guide',
-                  sub: isAr ? 'أمثلة بالصوت والتتبع' : 'Rules & Audio',
+                  sub: isAr ? 'أمثلة بالصوت النقي' : 'Rules & Audio',
                   Icon: Sparkles,
                   onClick: () => onOpenFeature('tajweed_guide'),
                 },

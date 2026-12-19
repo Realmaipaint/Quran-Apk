@@ -48,7 +48,7 @@ import {
 } from '../lib/quranLib';
 import { DB } from '../lib/db';
 import { TajweedText } from '../lib/tajweed';
-import { riwayahOf, riwayahReciterOf } from '../lib/riwayat';
+import { getContinuousHafsReciter, riwayahOf, riwayahReciterOf } from '../lib/riwayat';
 import type { SubPageId } from './MoreView';
 import { ActionSheet } from './ActionSheet';
 
@@ -62,6 +62,7 @@ interface SubPagesProps {
   ayahs: Ayah[];
   surahs: Surah[];
   downloadedCounts: Record<string, number>;
+  riwayahDownloadedCounts?: Record<string, number>;
   dlJob: DownloadJob | null;
   onUpdateSettings: (patch: Partial<AppSettings>, reloadTr?: TranslationCode) => void;
   onUpdateLocation: (loc: LocationData) => void;
@@ -89,6 +90,7 @@ export const SubPages: React.FC<SubPagesProps> = ({
   ayahs,
   surahs,
   downloadedCounts,
+  riwayahDownloadedCounts = {},
   dlJob,
   onUpdateSettings,
   onUpdateLocation,
@@ -600,13 +602,24 @@ export const SubPages: React.FC<SubPagesProps> = ({
         </div>
 
         {RECITERS.map((r) => {
-        const busy = dlJob && dlJob.rid === r.id;
-        const c = busy ? dlJob.done : downloadedCounts[r.id] || 0;
-        const pct = Math.min(100, (100 * c) / 6236);
+        const contRec = getContinuousHafsReciter(r.id);
+        const isSurahMode = !!contRec;
+        const busy =
+          !!dlJob &&
+          (dlJob.rid === r.id || (isSurahMode && dlJob.rid === `riw:${contRec!.id}`));
+        const legacyCount = downloadedCounts[r.id] || 0;
+        const totalUnits = isSurahMode ? 114 : 6236;
+        const c = busy
+          ? dlJob!.done
+          : isSurahMode
+          ? riwayahDownloadedCounts[contRec!.id] || 0
+          : legacyCount;
+        const pct = Math.min(100, (100 * c) / totalUnits);
         const cur =
           settings.riwayah === 'hafs' &&
           (!settings.riwayahReciterId || settings.riwayahReciterId === 'hafs.alafasy') &&
           r.id === settings.reciter;
+        const canDelete = c > 0 || legacyCount > 0;
         return (
           <div
             key={r.id}
@@ -627,7 +640,14 @@ export const SubPages: React.FC<SubPagesProps> = ({
                 <div className="text-sm font-bold text-[var(--ink)] truncate">
                   {isAr ? r.ar : r.en}
                 </div>
-                <div className="text-xs text-[var(--mute)] truncate">{isAr ? r.en : r.ar}</div>
+                <div className="text-xs text-[var(--mute)] truncate">
+                  {isAr ? r.en : r.ar}
+                  {isSurahMode && (
+                    <span className="text-[var(--green)] font-semibold">
+                      {isAr ? ' · صوت الاستوديو الأصلي (سور كاملة)' : ' · Original full-surah studio audio'}
+                    </span>
+                  )}
+                </div>
               </div>
               {cur && (
                 <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--mint)] text-[var(--green2)]">
@@ -644,12 +664,27 @@ export const SubPages: React.FC<SubPagesProps> = ({
             </div>
 
             <div className="flex items-center justify-between gap-2 mt-2.5">
-              <span className="text-xs text-[var(--mute)] tabular-nums">
-                {c} / 6236
-                {busy ? ` (${Math.round(pct)}%)` : tt(lang, 'verses_on_phone')}
-              </span>
-              <div className="flex items-center gap-2">
-                {c > 0 && !busy && (
+              <div className="text-xs text-[var(--mute)] tabular-nums min-w-0">
+                <div>
+                  {c} / {totalUnits}{' '}
+                  {busy
+                    ? `(${Math.round(pct)}%)`
+                    : isSurahMode
+                    ? isAr
+                      ? 'سورة على جهازك'
+                      : 'surahs on your phone'
+                    : tt(lang, 'verses_on_phone')}
+                </div>
+                {isSurahMode && legacyCount > 0 && (
+                  <div className="text-[10.5px] text-[var(--green2)]/80">
+                    {isAr
+                      ? `محفوظ سابقاً: ${legacyCount} / 6236 آية`
+                      : `Saved earlier: ${legacyCount} / 6236 verses`}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {canDelete && !busy && (
                   <button
                     onClick={() => setDelReciter(r.id)}
                     aria-label={tt(lang, 'delete_btn')}
@@ -663,16 +698,16 @@ export const SubPages: React.FC<SubPagesProps> = ({
                     onClick={onCancelDownload}
                     className="min-h-[34px] px-3.5 rounded-full border border-[var(--line)] text-xs font-semibold text-[var(--green)] tabular-nums"
                   >
-                    {tt(lang, 'stop')} ({dlJob.done}/{dlJob.total})
+                    {tt(lang, 'stop')} ({dlJob!.done}/{dlJob!.total})
                   </button>
                 ) : (
                   <button
-                    disabled={c >= 6236 || !!dlJob}
+                    disabled={c >= totalUnits || !!dlJob}
                     onClick={() => onDownloadFullReciter(r.id)}
                     className="min-h-[34px] px-3.5 rounded-full bg-[var(--green)] text-[var(--on-green)] text-xs font-semibold flex items-center gap-1.5 disabled:opacity-45"
                   >
-                    {c >= 6236 ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
-                    <span>{tt(lang, c >= 6236 ? 'downloaded' : c > 0 ? 'resume' : 'download_full')}</span>
+                    {c >= totalUnits ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+                    <span>{tt(lang, c >= totalUnits ? 'downloaded' : c > 0 ? 'resume' : 'download_full')}</span>
                   </button>
                 )}
               </div>

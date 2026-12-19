@@ -320,7 +320,7 @@ export function App() {
     timings: [] as AyahTiming[],
     timingsScaled: false,
     stopAtMs: 0,
-    fallbackEveryAyah: false,
+    streamRetried: false,
   });
 
   const quranRef = useRef<BuiltQuran | null>(null);
@@ -482,8 +482,7 @@ export function App() {
     async (
       n: number,
       singleAyahOnly = false,
-      overrideReciter?: RiwayahReciter | null,
-      allowPerAyahFallback = false
+      overrideReciter?: RiwayahReciter | null
     ) => {
       const a = audioRef.current;
       const q = quranRef.current;
@@ -508,7 +507,7 @@ export function App() {
 
       st.cur = n;
       st.counted = false;
-      st.fallbackEveryAyah = allowPerAyahFallback;
+      st.streamRetried = false;
       if (!singleAyahOnly) st.stopAtMs = 0;
       manualSeekUntilRef.current = Date.now() + 1200;
       setPlayingAyah(n);
@@ -658,7 +657,7 @@ export function App() {
   );
 
   const playN = useCallback(
-    async (n: number, opts?: { forcePerAyah?: boolean }) => {
+    async (n: number) => {
       const q = quranRef.current;
       const st = playerStateRef.current;
       const s = settingsRef.current;
@@ -667,22 +666,21 @@ export function App() {
         !!s.riwayahReciterId &&
         s.riwayahReciterId !== 'hafs.alafasy';
       if (s.riwayah !== 'hafs' || useRiwayahEngineForHafs) {
-        await playRiwayahAyah(n, st.start === st.end && st.start === n);
+        await playRiwayahAyah(n, false);
         return;
       }
 
-      const singleAyahOnly = st.start > 0 && st.start === st.end && st.start === n;
       const rid = s.reciter;
-      const contRec = !opts?.forcePerAyah ? getContinuousHafsReciter(rid) : null;
-      if (
-        navigator.onLine &&
-        contRec &&
-        s.repeat === 1 &&
-        !s.loop &&
-        !singleAyahOnly
-      ) {
-        await playRiwayahAyah(n, false, contRec, true);
-        return;
+      const contRec = getContinuousHafsReciter(rid);
+      const targetSurah = q?.ayahs[n - 1]?.s || 0;
+      if (contRec && targetSurah > 0) {
+        const hasLocalFullSurah =
+          !!riwDownloadedMapRef.current[contRec.id]?.has(targetSurah) ||
+          !!(await DB.get<Blob>('audio', `riw:${contRec.id}:s:${targetSurah}`).catch(() => undefined));
+        if (hasLocalFullSurah || navigator.onLine) {
+          await playRiwayahAyah(n, false, contRec);
+          return;
+        }
       }
 
       const a = audioRef.current;
@@ -692,7 +690,7 @@ export function App() {
       st.riwayahReciterObj = null;
       st.timings = [];
       st.stopAtMs = 0;
-      st.fallbackEveryAyah = false;
+      st.streamRetried = false;
       const tk = ++st.tk;
       st.cur = n;
       st.counted = false;
@@ -938,6 +936,11 @@ export function App() {
         const st = playerStateRef.current;
         const s = settingsRef.current;
         if (st.riwayahSurah > 0) {
+          if (s.loop) {
+            el.currentTime = 0;
+            el.play().catch(() => {});
+            return;
+          }
           if (advanceToPreloadedSurah()) return;
           if (s.next && quranRef.current && st.riwayahSurah < 114) {
             const nextSurahObj = quranRef.current.surahs[st.riwayahSurah];
@@ -946,7 +949,7 @@ export function App() {
                 s.riwayah === 'hafs' && (!s.riwayahReciterId || s.riwayahReciterId === 'hafs.alafasy')
                   ? getContinuousHafsReciter(s.reciter)
                   : null;
-              playRiwayahAyah(nextSurahObj.start, false, contRec, !!contRec);
+              playRiwayahAyah(nextSurahObj.start, false, contRec);
               return;
             }
           }
@@ -988,33 +991,19 @@ export function App() {
         const q = quranRef.current;
         if (!q || el.paused || el.seeking || el.readyState < 2) return;
 
-        // Zero-gap early handoff for preloaded per-ayah playback (trims trailing MP3 silence)
         if (!st.riwayahSurah) {
-          const prep = preparedNextRef.current;
-          const standby = decksRef.current[1 - activeDeckIdxRef.current];
-          if (
-            settingsRef.current.repeat === 1 &&
-            prep &&
-            prep.tk === st.tk &&
-            standby &&
-            standby.readyState >= 3 &&
-            Number.isFinite(el.duration) &&
-            el.duration > 1.0 &&
-            el.duration - el.currentTime <= 0.30
-          ) {
-            advanceToPreparedNext();
-          }
           return;
         }
 
-        // Preload next Surah 10s before end so Surah->Surah transition is completely gapless
+        // Preload next Surah 12s before end so Surah->Surah transition is completely gapless
         if (
           st.riwayahReciterObj &&
           settingsRef.current.next &&
+          !settingsRef.current.loop &&
           st.riwayahSurah < 114 &&
           Number.isFinite(el.duration) &&
           el.duration > 2 &&
-          el.duration - el.currentTime <= 10
+          el.duration - el.currentTime <= 12
         ) {
           preloadNextSurah(st.riwayahSurah, st.riwayahReciterObj, st.tk);
         }
@@ -1028,9 +1017,11 @@ export function App() {
         if (!isActive()) return;
         const st = playerStateRef.current;
         if (st.riwayahSurah > 0) {
-          if (st.fallbackEveryAyah && st.cur > 0) {
-            st.fallbackEveryAyah = false;
-            playN(st.cur, { forcePerAyah: true });
+          if (!st.local && !st.streamRetried && st.riwayahReciterObj && navigator.onLine) {
+            st.streamRetried = true;
+            const retryUrl = surahMp3Url(st.riwayahReciterObj.server, st.riwayahSurah);
+            el.src = retryUrl;
+            el.play().catch(() => {});
             return;
           }
           showToast(tt(settingsRef.current.lang, 'audio_not_found'));
@@ -1077,15 +1068,7 @@ export function App() {
     const clean0 = makeHandlers(d0);
     const clean1 = makeHandlers(d1);
 
-    const perAyahHandoffTicker = window.setInterval(() => {
-      if (playerStateRef.current.riwayahSurah > 0) return;
-      const active = decksRef.current[activeDeckIdxRef.current];
-      if (!active || active.paused) return;
-      active.dispatchEvent(new Event('timeupdate'));
-    }, 120);
-
     return () => {
-      window.clearInterval(perAyahHandoffTicker);
       clean0();
       clean1();
       clearDeck(0);
@@ -1128,7 +1111,7 @@ export function App() {
     st.riwayahReciterKey = '';
     st.timings = [];
     st.stopAtMs = 0;
-    st.fallbackEveryAyah = false;
+    st.streamRetried = false;
     setPlayingAyah(0);
     setHighlightAyah(null);
     setIsPlaying(false);
@@ -1247,7 +1230,7 @@ export function App() {
         st.riwayahReciterKey = '';
         st.riwayahReciterObj = null;
         st.stopAtMs = 0;
-        st.fallbackEveryAyah = false;
+        st.streamRetried = false;
         if (resumeAyah > 0 && isPlaying) {
           setTimeout(() => playN(resumeAyah), 50);
         } else {
@@ -1503,10 +1486,6 @@ export function App() {
           const sno = todo[idx++];
           if (sno === undefined) break;
           let ok = false;
-          const sObj = quranRef.current?.surahs[sno - 1];
-          if (sObj) {
-            fetchSurahTimings(rec.timingReadId, sno, sObj.count, riwayahId).catch(() => {});
-          }
           for (let attempt = 0; attempt < 3 && !job.cancel; attempt++) {
             try {
               const r = await fetch(surahMp3Url(rec.server, sno));
@@ -1651,10 +1630,6 @@ export function App() {
             const sno = todoSurahs[sIdx++];
             if (sno === undefined) break;
             try {
-              const sObj = quranRef.current?.surahs[sno - 1];
-              if (sObj) {
-                fetchSurahTimings(task.timingReadId, sno, sObj.count, task.riwayahId).catch(() => {});
-              }
               const r = await fetch(surahMp3Url(task.server, sno));
               if (r.ok) {
                 const blob = await r.blob();
@@ -1948,6 +1923,11 @@ export function App() {
                     startRiwayahDownload(settings.riwayah, settings.riwayahReciterId, [sno]);
                     return;
                   }
+                  const contRec = getContinuousHafsReciter(settings.reciter);
+                  if (contRec) {
+                    startRiwayahDownload('hafs', contRec.id, [sno]);
+                    return;
+                  }
                   const s = quran.surahs[sno - 1];
                   const nums = Array.from({ length: s.count }, (_, i) => s.start + i);
                   const r = recOf(settings.reciter);
@@ -2076,6 +2056,11 @@ export function App() {
                 startRiwayahDownload(settings.riwayah, settings.riwayahReciterId, [sno]);
                 return;
               }
+              const contRec = getContinuousHafsReciter(settings.reciter);
+              if (contRec) {
+                startRiwayahDownload('hafs', contRec.id, [sno]);
+                return;
+              }
               const s = quran.surahs[sno - 1];
               const nums = Array.from({ length: s.count }, (_, i) => s.start + i);
               const r = recOf(settings.reciter);
@@ -2108,6 +2093,7 @@ export function App() {
             ayahs={quran.ayahs}
             surahs={quran.surahs}
             downloadedCounts={downloadedCounts}
+            riwayahDownloadedCounts={riwDownloadedCounts}
             dlJob={dlJob}
             onUpdateSettings={handleUpdateSettings}
             onUpdateLocation={(loc) => {
@@ -2124,6 +2110,11 @@ export function App() {
             }}
             onSwitchSub={(sub) => setActiveSub(sub)}
             onDownloadFullReciter={(rid) => {
+              const contRec = getContinuousHafsReciter(rid);
+              if (contRec) {
+                startRiwayahDownload('hafs', contRec.id);
+                return;
+              }
               const nums = Array.from({ length: 6236 }, (_, i) => i + 1);
               const r = recOf(rid);
               startDownload(
@@ -2139,6 +2130,12 @@ export function App() {
             onDeleteReciterAudio={async (rid) => {
               await DB.del('audio', IDBKeyRange.bound(`${rid}:`, `${rid}:\uffff`));
               downloadedMapRef.current[rid] = new Set();
+              const contRec = getContinuousHafsReciter(rid);
+              if (contRec) {
+                const prefix = `riw:${contRec.id}:s:`;
+                await DB.del('audio', IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+                riwDownloadedMapRef.current[contRec.id] = new Set();
+              }
               refreshDownloadedCounts();
               showToast(tt(settings.lang, 'deleted_msg'));
             }}

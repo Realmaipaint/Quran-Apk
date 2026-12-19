@@ -140,14 +140,14 @@ export const FeatureStudios: React.FC<FeatureStudiosProps> = ({
               {TAJWEED_RULES.map((rule) => {
                 const sampleAyahNum = rule.sampleAyahNum;
                 const sampleAyah = ayahs[sampleAyahNum - 1];
-                const isTracingThis = isPlaying && playingAyah === sampleAyahNum;
+                const isPlayingThis = isPlaying && playingAyah === sampleAyahNum;
                 const displayText = sampleAyah ? sampleAyah.x : rule.example;
 
                 return (
                   <div
                     key={rule.code}
                     className={`surah-card rounded-2xl p-4 space-y-2.5 transition-all ${
-                      isTracingThis ? 'ring-2 ring-[var(--green)] bg-[var(--mint)]/35' : ''
+                      isPlayingThis ? 'ring-2 ring-[var(--green)] bg-[var(--mint)]/35' : ''
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -161,7 +161,7 @@ export const FeatureStudios: React.FC<FeatureStudiosProps> = ({
                         </h3>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        {isTracingThis ? (
+                        {isPlayingThis ? (
                           <button
                             onClick={onStopAudio}
                             className="px-3 py-1 rounded-full bg-red-600 text-white text-xs font-semibold flex items-center gap-1"
@@ -187,7 +187,7 @@ export const FeatureStudios: React.FC<FeatureStudiosProps> = ({
 
                     <div
                       className={`rounded-xl border px-3.5 py-2.5 text-center transition-colors ${
-                        isTracingThis
+                        isPlayingThis
                           ? 'bg-[var(--hl)] border-[var(--green)]'
                           : 'bg-[var(--paper)] border-[var(--paper-line)]'
                       }`}
@@ -209,7 +209,7 @@ export const FeatureStudios: React.FC<FeatureStudiosProps> = ({
                               ? `${shortArabicSurahName(surahs[sampleAyah.s - 1].name)} · آية ${toAr(sampleAyah.a)}`
                               : `${surahs[sampleAyah.s - 1].en} ${sampleAyah.s}:${sampleAyah.a}`}
                           </span>
-                          {isTracingThis && (
+                          {isPlayingThis && (
                             <span className="px-2 py-0.5 rounded-full bg-[var(--green)] text-[var(--on-green)] text-[10px] font-bold">
                               {isAr ? 'جاري التلاوة' : 'Playing'}
                             </span>
